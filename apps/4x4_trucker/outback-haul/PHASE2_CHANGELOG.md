@@ -38,3 +38,11 @@ npm run build
 ```
 
 Keep a Git checkpoint before `assets:compress`; it replaces mirrored GLBs with optimized versions. Review all three maps after compression.
+
+
+## Phase 2B — instancing batch consolidation (benchmark candidate)
+
+- Confirmed repeated scenery already uses `THREE.InstancedMesh`; the high draw-call count came from splitting each instanced source into many spatial tile batches.
+- Increased the shared scenery tile size from 200 m to 400 m to reduce batch fragmentation and draw-call overhead while retaining spatial frustum culling.
+- Kept detailed tree rendering, shadows, and existing gameplay colliders unchanged. Tree impostor/LOD switching remains disabled.
+- This is a benchmark candidate, not a claimed performance pass: larger tiles may increase visible triangles because more scenery in each visible tile is submitted. Compare draw calls, triangles, FPS, pop-in, and collision behavior against the 200 m checkpoint.

@@ -1,7 +1,8 @@
 import { Color, Group, InstancedMesh, Matrix4 } from 'three';
 
-// Larger tiles reduce per-tile draw-call overhead while retaining useful frustum culling.
-export const DEFAULT_SCENERY_TILE_SIZE = 200;
+// 400 m scenery tiles reduce InstancedMesh batch fragmentation while retaining coarse frustum culling.
+// Keep tree LOD disabled until a replacement is validated against gameplay colliders.
+export const DEFAULT_SCENERY_TILE_SIZE = 400;
 
 /** Split one instanced batch into spatially bounded X/Z tiles for frustum culling. */
 export function createSpatialInstanceTiles(source, tileSize = DEFAULT_SCENERY_TILE_SIZE, name = 'scenery') {
