@@ -29,6 +29,14 @@ The garage catalogue includes a Seltos-style SUV (starting vehicle), Ute (300 cr
 
 Selected body models use Kenney Car Kit GLB assets (CC0 1.0) served from Flockbay's direct asset URLs. See `outback-haul/ASSET_SOURCES.md` for specific models, source pages, and licence notes. Attribution is not required; optional credit is included there.
 
+## Traffic and pedestrians (City map)
+
+Metro City has ambient traffic (right-hand lanes, traffic lights, junction control; cars brake for you and for people) and about 55
+pedestrians who walk the sidewalks, wait at kerbs, cross on red and sidestep a speeding car. Hitting a pedestrian with a vehicle
+knocks them down (no gore) and costs a 50 cr fine. Parked cars are solid for you and for AI traffic.
+
+URL options: `?traffic=N` and `?peds=N` set the AI car / pedestrian counts (0 = none); `?q=low` uses fewer by default.
+`npm run check:entries` (in `outback-haul/`) verifies `index.html` and `outback-haul/index.html` share the same HUD markup.
 
 ## Open-source Outback nature scenery
 
@@ -44,3 +52,8 @@ These are scenery objects, not replacements for the player SUV or traffic system
 ## Outback v6.1 tree silhouette correction
 
 The Outback map removes Kenney's broad `tree-default`, `tree-detailed` and `tree-oak` models from the main tree mix. It now selects `tree-thin` and `tree-tall`, applies reduced horizontal scale and lower overall size, and reduces tree density for a more open Australian woodland. The fallback tree geometry was also changed from seven large spherical crown lobes to smaller elongated foliage clusters on lighter, branching trunks. Road geometry, player vehicle position and driving systems are unchanged.
+
+
+## Phase 0 benchmark
+
+Open `/apps/4x4_trucker/?bench=1` (or `?stats=1` for metrics only). Benchmark route is the Outback main road from Dusty Creek (spawn near x=0, z=-12) to Red Rock (x=260, z=180), then back. Warm up with one run, then drive the same route for 60–90 seconds and copy the HUD results on each test phone. Keep quality, camera, browser and route consistent.

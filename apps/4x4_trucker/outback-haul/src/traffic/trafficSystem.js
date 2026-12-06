@@ -44,6 +44,8 @@ export class TrafficSystem {
     this.bubble = config.bubble ?? 330;
     this.onHonk = onHonk;
     this.time = 0;
+    this.peds = null;    // set by the game when pedestrians exist: cars then stop for people in their path
+    this.statics = null; // set by the game: vehicles the player left standing; cars stop for them too
     this._pt = { x: 0, z: 0, h: 0 };
 
     this.renderer = new TrafficCarRenderer(this.root, this.count);
@@ -133,9 +135,15 @@ export class TrafficSystem {
     if (light === YELLOW && (car.v * car.v) / (2 * COMFY_BRAKE) < frontToEnd - STOP_MARGIN - 1) return false; // can stop: do
     const out = this.net.lane(node, car.out);
     if (out && out.cars.some((c) => c.u - c.len / 2 < 10)) return false; // no room on the other side
+    if (out && this._pedsAtExit(out, car, 14) < 14) return false;         // someone is on the crossing we'd turn into
     node.owner = car;
     car.claim = node;
     return true;
+  }
+
+  /** Distance from a lane's first metre to the nearest pedestrian just inside it (the zebra crossing), or Infinity. */
+  _pedsAtExit(lane, car, reach) {
+    return this.peds ? this.peds.gapAhead(lane.sx, lane.sz, Math.sin(lane.h), Math.cos(lane.h), car.wid / 2, 0, reach) : Infinity;
   }
 
   // ---- simulation -----------------------------------------------------------------------------
@@ -145,7 +153,14 @@ export class TrafficSystem {
     for (const car of this.cars) if (car.seg && !car.stolen) this._step(car, dt, player);
 
     for (const car of this.cars) { // keep the bubble populated / recover stuck cars
-      if (car.stolen) continue;
+      if (car.stolen) { // a taken car is replaced by a fresh one, out of sight, after a while
+        car.stolenTimer -= dt;
+        if (car.stolenTimer <= 0 && this.respawn(car, player, 150, this.bubble * 0.92, true)) {
+          car.stolen = false;
+          car.color.setHex(CAR_PAINT[(this.rng() * CAR_PAINT.length) | 0]);
+        }
+        continue;
+      }
       const d = Math.hypot(car.x - player.x, car.z - player.z);
       if (!car.seg || d > this.bubble || (car.waited > 50 && d > 70) || car.waited > 120) {
         if (this.respawn(car, player, 150, this.bubble * 0.92, true)) car.waited = 0;
@@ -172,6 +187,7 @@ export class TrafficSystem {
         if (frontToEnd < 45) { // look through the junction at the lane we're about to join
           const out = net.lane(seg.endNode, car.out), conn = net.conn(seg.endNode, seg.d, car.out);
           for (const c of out.cars) consider(frontToEnd + conn.len + c.u - c.len / 2, c.v);
+          consider(frontToEnd + conn.len + this._pedsAtExit(out, car, 24), 0);
         }
       } else {
         const stopFront = seg.len - STOP_MARGIN;
@@ -181,12 +197,7 @@ export class TrafficSystem {
       const out = net.lane(seg.node, seg.dout);
       const rem = seg.len - front;
       for (const c of out.cars) consider(rem + c.u - c.len / 2, c.v);
-    }
-
-    // Pedestrians are obstacles too: AI cars slow before a person crossing their lane.
-    if (this.peds) {
-      const pedGap = this.peds.gapAhead(car.x, car.z, fs, fc, car.wid, car.len, 22);
-      if (pedGap < gap) consider(pedGap, 0, false);
+      consider(rem + this._pedsAtExit(out, car, 24), 0); // turning: watch the crossing we're about to drive over
     }
 
     // the player is an obstacle if they're in our lane ahead of us
@@ -196,6 +207,10 @@ export class TrafficSystem {
     if (along > 0 && along < 45 && Math.abs(-px * fc + pz * fs) < car.wid / 2 + player.width / 2 + 0.4) {
       consider(along - car.len / 2 - player.length / 2, player.v * (Math.sin(player.h) * fs + Math.cos(player.h) * fc), true);
     }
+
+    // people in the road ahead (zebra crossings, jaywalkers, someone knocked down): stop for them
+    if (this.peds) consider(this.peds.gapAhead(car.x, car.z, fs, fc, car.wid / 2, car.len / 2, 28), 0);
+    if (this.statics) consider(this.statics.gapAhead(car.x, car.z, fs, fc, car.wid / 2, car.len / 2, 28), 0);
 
     // desired speed: slower through and before turns
     let v0 = car.v0;
@@ -334,6 +349,7 @@ export class TrafficSystem {
     this._leave(car);
     car.seg = null;
     car.stolen = true;
+    car.stolenTimer = 25;
     car.v = 0;
     this.renderer.render(this.cars);
     return result;

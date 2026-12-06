@@ -3,6 +3,7 @@ import { LOW_QUALITY } from '../config.js';
 import { $ } from '../util/dom.js';
 import { disposeTree } from '../util/dispose.js';
 import { createStage } from '../engine/stage.js';
+import { createPerformanceHud } from '../engine/performanceHud.js';
 import { Atmosphere } from '../engine/atmosphere.js';
 import { PhysicsWorld } from '../engine/physics.js';
 import { VehiclePhysics } from '../engine/vehiclePhysics.js';
@@ -23,11 +24,13 @@ import { JobSystem } from './jobs.js';
 import { MapSelect } from './mapSelect.js';
 import { TrafficSystem } from '../traffic/trafficSystem.js';
 import { PedestrianSystem } from '../pedestrians/pedestrianSystem.js';
+import { StandingVehicles } from './standingVehicles.js';
 
 /** Wires every system together and runs the main loop. */
 export function createGame() {
   const params = new URLSearchParams(location.search);
   const stage = createStage();
+  const performanceHud = createPerformanceHud(stage.renderer, { benchmark: params.has('bench'), scene: stage.scene });
   const atmosphere = new Atmosphere(stage);
   const physics = new PhysicsWorld();
   const vehiclePhysics = new VehiclePhysics(physics);
@@ -46,7 +49,8 @@ export function createGame() {
   /** The vehicle's live state, written by VehiclePhysics each frame. */
   const state = { x: 0, z: 0, h: 0, v: 0, y: 0, ss: 0, hit: 0, land: 0, air: false };
   let map = null, mapGroup = null, mapRuntime = null, vehicleIndex = 0, visual = null, loading = false;
-  let traffic = null, pedestrians = null;
+  let traffic = null, peds = null;
+  let dynamics = [], footDynamics = []; // moving/standing obstacles for the driven car, and for the character on foot
   let activeVehicleDef = VEHICLES[0];
   const parkedVehicles = [];
   const streetDrivers = [];
@@ -66,6 +70,13 @@ export function createGame() {
     { x: state.x, z: state.z, h: state.h, length: activeVehicleDef.length, width: activeVehicleDef.width },
     ...parkedVehicles.map((parked) => ({ x: parked.state.x, z: parked.state.z, h: parked.state.h, length: parked.def.length, width: parked.def.width })),
   ];
+
+  // Cars the player has left standing (parked ones, and the one just exited) are solid for the driven car and for AI traffic.
+  const standing = new StandingVehicles(() => {
+    const list = parkedVehicles.map((p) => ({ x: p.state.x, z: p.state.z, h: p.state.h, length: p.def.length, width: p.def.width }));
+    if (gameMode !== 'vehicle') list.push({ x: state.x, z: state.z, h: state.h, length: activeVehicleDef.length, width: activeVehicleDef.width });
+    return list;
+  });
 
   function animateDoor(targetVisual, seat, open, duration = 0.26, delay = 0) {
     const door = targetVisual?.doorRig?.[seat];
@@ -244,7 +255,7 @@ export function createGame() {
       driver.age += dt;
       if (driver.npc.action) driver.npc.updateAction(dt, map);
       else if (driver.age < 5.4) {
-        driver.npc.update(dt, driver.escape, 0, map, colliders, traffic, vehicleObstacle(), true);
+        driver.npc.update(dt, driver.escape, 0, map, colliders, footDynamics, vehicleObstacle(), true);
       } else {
         stage.scene.remove(driver.npc.root);
         disposeTree(driver.npc.root);
@@ -268,6 +279,17 @@ export function createGame() {
     streetDrivers.length = 0;
   }
 
+  /** Called by the pedestrian system when the driven car knocks someone down. */
+  function onPedestrianHit(speed) {
+    const fine = peds.fine;
+    save.cash = Math.max(0, save.cash - fine);
+    persist(save);
+    hud.setStats(mapProgress(save, map.id).level, save.cash);
+    hud.toast('Careful! You hit a pedestrian: -' + fine + ' cr');
+    audio.thud(Math.min(10, speed));
+    cameraRig.bump(Math.min(8, speed * 0.6));
+  }
+
   // ---- maps -------------------------------------------------------------------------------
   function unloadMap() {
     clearParkedVehicles();
@@ -276,8 +298,8 @@ export function createGame() {
     disposeTree(mapGroup);
     colliders.clear();
     mapGroup = mapRuntime = null;
-    traffic = null;
-    pedestrians = null;
+    traffic = peds = null;
+    dynamics = footDynamics = [];
     jobs.cancel(true);
   }
 
@@ -316,28 +338,29 @@ export function createGame() {
       Object.assign(state, { x: map.spawn.x, z: map.spawn.z, h: map.spawn.h, v: 0, ss: 0 });
       if (!save.owned[vehicleIndex]) vehicleIndex = save.owned.findIndex(Boolean);
       selectVehicle(vehicleIndex);
-      const wanted = params.has('traffic') ? Math.max(0, parseInt(params.get('traffic'), 10) || 0) : null;
-      const count = wanted ?? Math.round((map.traffic?.count ?? 0) * (LOW_QUALITY ? 0.6 : 1));
-      if (map.traffic && count > 0) {
-        traffic = new TrafficSystem({ config: { ...map.traffic, count }, group: mapGroup, colliders, onHonk: (d) => audio.honk(d) });
+      // ?traffic=N / ?peds=N override the counts (0 = none); low quality uses fewer by default
+      const scale = LOW_QUALITY ? 0.6 : 1;
+      const amount = (name, base) => (params.has(name) ? Math.max(0, parseInt(params.get(name), 10) || 0) : Math.round((base ?? 0) * scale));
+      if (map.traffic) {
+        traffic = new TrafficSystem({
+          config: { ...map.traffic, count: amount('traffic', map.traffic.count) },
+          group: mapGroup, colliders, onHonk: (d) => audio.honk(d),
+        });
+        traffic.statics = standing;
         Object.assign(playerInfo, { x: state.x, z: state.z, h: state.h, v: 0 });
         traffic.populate(playerInfo);
-        const pedCount = params.has('peds') ? Math.max(0, parseInt(params.get('peds'), 10) || 0) : (map.pedestrians?.count ?? 0);
-        if (map.pedestrians && pedCount > 0) {
-          pedestrians = new PedestrianSystem({
+        const pedCount = map.pedestrians ? amount('peds', map.pedestrians.count) : 0;
+        if (pedCount > 0) {
+          peds = new PedestrianSystem({
             config: { ...map.traffic, ...map.pedestrians, count: pedCount },
-            traffic, group: mapGroup, colliders,
-            onHit: () => {
-              save.cash = Math.max(0, save.cash - (map.pedestrians.fine ?? 50));
-              hud.setStats(mapProgress(save, map.id).level, save.cash);
-              hud.toast('Pedestrian collision: fine applied');
-              persist(save);
-            },
+            traffic, group: mapGroup, colliders, onHit: onPedestrianHit,
           });
-          pedestrians.populate(playerInfo);
-          traffic.peds = pedestrians;
+          peds.populate(playerInfo);
+          traffic.peds = peds;
         }
       }
+      dynamics = [traffic, peds, standing].filter(Boolean);
+      footDynamics = [traffic, peds].filter(Boolean);
       hud.toast('Free roam. Stop and press E to exit; press E beside your vehicle to enter.');
       $('loading').style.display = 'none';
       loading = false;
@@ -531,7 +554,7 @@ export function createGame() {
     if (gameMode === 'vehicle') {
       const surface = map.surfaces[map.surfaceAt(state.x, state.z)];
       const throttle = input.held.g;
-      vehiclePhysics.step(def, visual, state, input.drive, surface, dt, colliders, map, traffic);
+      vehiclePhysics.step(def, visual, state, input.drive, surface, dt, colliders, map, dynamics);
       if (state.hit > 2 || state.land > 3) {
         const force = Math.max(state.hit, state.land);
         audio.thud(force);
@@ -550,7 +573,7 @@ export function createGame() {
       );
     } else {
       if (gameMode === 'foot') {
-        character.update(dt, input.movement, cameraRig.movementYaw, map, colliders, traffic, vehicleObstacle(), !input.held.walk || !!input.held.run);
+        character.update(dt, input.movement, cameraRig.movementYaw, map, colliders, footDynamics, vehicleObstacle(), !input.held.walk || !!input.held.run);
       } else {
         const finished = character.updateAction(dt, map);
         if (finished) {
@@ -578,13 +601,7 @@ export function createGame() {
         Object.assign(playerInfo, { x: player.x, z: player.z, h: player.h, v: player.v, length: 0.8, width: 0.7 });
       }
       traffic.update(dt, playerInfo);
-      if (pedestrians) {
-        if (gameMode === 'vehicle') {
-          const vel = { x: Math.sin(state.h) * state.v, z: Math.cos(state.h) * state.v };
-          pedestrians.resolve(state, vel, activeVehicleDef.width * 0.5, state.h, activeVehicleDef.length);
-        }
-        pedestrians.update(dt, playerInfo);
-      }
+      peds?.update(dt, playerInfo);
     }
 
     atmosphere.update(dt, player);
@@ -623,15 +640,16 @@ export function createGame() {
     if (!map || loading) return;
     if (dt > 0 && !mapSelect.visible) update(dt);
     cameraRig.render(activePlayer());
+    performanceHud?.update(now);
   })(last);
 
   // ---- boot -------------------------------------------------------------------------------
-  const direct = params.get('map');
+  const direct = params.has('bench') ? 'outback' : params.get('map');
   if (direct && MAPS.some((m) => m.id === direct)) loadMap(getMap(direct));
   else mapSelect.show(null);
 
   if (params.has('debug')) window.__game = {
-    update, colliders, get traffic() { return traffic; }, state, character, get gameMode() { return gameMode; },
+    update, colliders, get traffic() { return traffic; }, get peds() { return peds; }, standing, state, character, get gameMode() { return gameMode; },
     save, get map() { return map; }, input, vehiclePhysics, cameraRig, stage, atmosphere, jobs, loadMap, MAPS, parkedVehicles, streetDrivers, doorAnimations,
   };
 }

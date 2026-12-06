@@ -2,7 +2,7 @@ import {
   Mesh, MeshStandardMaterial, MeshLambertMaterial, InstancedMesh, BoxGeometry, CylinderGeometry,
   DodecahedronGeometry, ConeGeometry,
   BufferGeometry, Float32BufferAttribute, CanvasTexture, RepeatWrapping,
-  Vector3, CatmullRomCurve3, SphereGeometry, Object3D, Color, DoubleSide,
+  Vector3, CatmullRomCurve3, SphereGeometry, Object3D, Color, DoubleSide, SRGBColorSpace,
 } from 'three';
 import { clamp, smoothstep, makeRng } from '../util/math.js';
 import { createTerrainGeometry, createGroundTexture } from './builders/terrain.js';
@@ -12,6 +12,11 @@ import { addInstancedLibrarySet } from './builders/libraryAssets.js';
 /** MAP 1 - the original Outback Haul world: red desert, five outback towns. */
 
 const SIZE = 1000;
+
+/** true: cheap recoloured Kenney bushes; false: the original Quaternius bush (900 triangles each, red leaf texture). */
+const USE_KENNEY_SHRUBS = true;
+/** true: cheap recoloured Kenney grass tufts (36-224 triangles); false: Quaternius grass (~820 triangles per tuft). */
+const USE_KENNEY_GRASS = true;
 const ROAD_HALF_WIDTH = 4.2;
 const ROAD_SHOULDER = 2.6;
 const TOWNS = [
@@ -361,7 +366,7 @@ export default {
       const leanX = (treeRng() - 0.5) * 0.075;
       const leanZ = (treeRng() - 0.5) * 0.075;
       setScenicInstance(trunks, treeIndex, x, groundY + 3.9 * s, z, s, s, s, yaw, leanX, leanZ);
-      trunks.setColorAt(treeIndex, new Color().setRGB(0.58 + treeRng() * 0.16, 0.48 + treeRng() * 0.12, 0.36 + treeRng() * 0.10));
+      trunks.setColorAt(treeIndex, new Color().setRGB(0.58 + treeRng() * 0.16, 0.48 + treeRng() * 0.12, 0.36 + treeRng() * 0.10, SRGBColorSpace));
 
       // Sparse mallee/eucalypt limbs: fewer heavy branches, more visible open space.
       // This silhouette deliberately avoids a round, continuous ball-shaped crown.
@@ -379,7 +384,7 @@ export default {
         scenicDummy.scale.set(s * 0.48, s * (0.72 + treeRng() * 0.15), s * 0.48);
         scenicDummy.updateMatrix();
         branches.setMatrixAt(branchIndex, scenicDummy.matrix);
-        branches.setColorAt(branchIndex, new Color(0.48 + treeRng() * 0.12, 0.39 + treeRng() * 0.10, 0.29 + treeRng() * 0.08));
+        branches.setColorAt(branchIndex, new Color().setRGB(0.48 + treeRng() * 0.12, 0.39 + treeRng() * 0.10, 0.29 + treeRng() * 0.08, SRGBColorSpace));
         branchIndex++;
       }
 
@@ -508,9 +513,11 @@ export default {
     // the Outback biome. The broad default/detailed/oak trees were too round.
     // Both CC0 models are compressed horizontally and given more vertical scale.
     // The procedural mallee-style meshes above remain as a matching fallback.
+    // Kenney's foliage is minty teal, which fights the red desert, so it is recoloured to a dry olive / sage
+    // (close to the procedural canopy above). Trunks keep their own brown. Set recolor to null to see the originals.
     const treeAssetSpecs = [
-      { id: 'tree-thin', file: 'packs/nature-kit/tree-thin.glb', targetHeight: 8.4, scaleX: 0.66, scaleY: 1.12, scaleZ: 0.66, castShadow: true },
-      { id: 'tree-tall', file: 'packs/nature-kit/tree-tall.glb', targetHeight: 8.9, scaleX: 0.72, scaleY: 1.08, scaleZ: 0.72, castShadow: true },
+      { id: 'tree-thin', file: 'packs/nature-kit/tree-thin.glb', targetHeight: 8.4, scaleX: 0.66, scaleY: 1.12, scaleZ: 0.66, castShadow: true, recolor: { leafsGreen: [0.46, 0.54, 0.30] } },
+      { id: 'tree-tall', file: 'packs/nature-kit/tree-tall.glb', targetHeight: 8.9, scaleX: 0.72, scaleY: 1.08, scaleZ: 0.72, castShadow: true, recolor: { leafsGreen: [0.40, 0.50, 0.30] } },
     ];
     const treeBuckets = new Map(treeAssetSpecs.map((spec) => [spec.id, []]));
     for (let i = 0; i < treePlacements.length; i++) {
@@ -523,28 +530,57 @@ export default {
       fallback: [trunks, branches, canopy], category: 'kenney-trees',
     });
 
-    const shrubAssetSpecs = [
-      { name: 'Bush_Common', scale: 0.92, castShadow: false },
-    ];
-    const shrubAssetPlacements = shrubPlacements.map((p) => ({
-      ...p, model: 'Bush_Common', scale: p.scale * 0.72,
-    }));
-    addInstancedNatureSet({
-      group, specs: shrubAssetSpecs, placements: shrubAssetPlacements, heightAt, low,
-      fallbacks: [shrubs], category: 'shrubs',
-    });
+    if (USE_KENNEY_SHRUBS) {
+      // Kenney bushes are 32-104 triangles each, against 900 for the Quaternius bush (whose leaf texture is also red/pink).
+      // Shrubs were ~35% of the whole scenery triangle budget. Recoloured to dry olive like the trees.
+      const bushSpecs = [
+        { id: 'plant-bushlarge', file: 'packs/nature-kit/plant-bushlarge.glb', targetHeight: 1.15, castShadow: false, recolor: { grass: [0.46, 0.50, 0.28] } },
+        { id: 'plant-bushdetailed', file: 'packs/nature-kit/plant-bushdetailed.glb', targetHeight: 1.0, castShadow: false, recolor: { grass: [0.52, 0.50, 0.26] } },
+        { id: 'plant-bush', file: 'packs/nature-kit/plant-bush.glb', targetHeight: 0.85, castShadow: false, recolor: { grass: [0.42, 0.48, 0.26] } },
+      ];
+      const bushIds = bushSpecs.map((b) => b.id);
+      addInstancedLibrarySet({
+        group, specs: bushSpecs, heightAt, low, fallback: [shrubs], category: 'kenney-shrubs',
+        placements: shrubPlacements.map((p, i) => ({ ...p, model: bushIds[i % bushIds.length], scale: p.scale * 0.9 })),
+      });
+    } else {
+      const shrubAssetSpecs = [
+        { name: 'Bush_Common', scale: 0.92, castShadow: false },
+      ];
+      const shrubAssetPlacements = shrubPlacements.map((p) => ({
+        ...p, model: 'Bush_Common', scale: p.scale * 0.72,
+      }));
+      addInstancedNatureSet({
+        group, specs: shrubAssetSpecs, placements: shrubAssetPlacements, heightAt, low,
+        fallbacks: [shrubs], category: 'shrubs',
+      });
+    }
 
-    const grassAssetSpecs = [
-      { name: 'Grass_Common_Tall', scale: 0.74, castShadow: false, receiveShadow: false },
-      { name: 'Grass_Wispy_Short', scale: 0.92, castShadow: false, receiveShadow: false },
-    ];
-    const grassAssetPlacements = grassPlacements.map((p, i) => ({
-      ...p, model: i % 2 ? 'Grass_Wispy_Short' : 'Grass_Common_Tall', scale: p.scale * 0.78,
-    }));
-    addInstancedNatureSet({
-      group, specs: grassAssetSpecs, placements: grassAssetPlacements, heightAt, low,
-      fallbacks: [grassBladesA, grassBladesB], category: 'grass',
-    });
+    if (USE_KENNEY_GRASS) {
+      // 36-224 triangles per tuft instead of ~820, recoloured to dry straw.
+      const tuftSpecs = [
+        { id: 'grass', file: 'packs/nature-kit/grass.glb', targetHeight: 0.6, castShadow: false, receiveShadow: false, recolor: { grass: [0.62, 0.58, 0.30] } },
+        { id: 'grass-large', file: 'packs/nature-kit/grass-large.glb', targetHeight: 0.8, castShadow: false, receiveShadow: false, recolor: { grass: [0.56, 0.54, 0.28] } },
+        { id: 'grass-leafs', file: 'packs/nature-kit/grass-leafs.glb', targetHeight: 0.45, castShadow: false, receiveShadow: false, recolor: { grass: [0.66, 0.60, 0.32] } },
+      ];
+      const tuftIds = tuftSpecs.map((t) => t.id);
+      addInstancedLibrarySet({
+        group, specs: tuftSpecs, heightAt, low, fallback: [grassBladesA, grassBladesB], category: 'kenney-grass',
+        placements: grassPlacements.map((p, i) => ({ ...p, model: tuftIds[i % tuftIds.length], scale: p.scale * 0.9 })),
+      });
+    } else {
+      const grassAssetSpecs = [
+        { name: 'Grass_Common_Tall', scale: 0.74, castShadow: false, receiveShadow: false },
+        { name: 'Grass_Wispy_Short', scale: 0.92, castShadow: false, receiveShadow: false },
+      ];
+      const grassAssetPlacements = grassPlacements.map((p, i) => ({
+        ...p, model: i % 2 ? 'Grass_Wispy_Short' : 'Grass_Common_Tall', scale: p.scale * 0.78,
+      }));
+      addInstancedNatureSet({
+        group, specs: grassAssetSpecs, placements: grassAssetPlacements, heightAt, low,
+        fallbacks: [grassBladesA, grassBladesB], category: 'grass',
+      });
+    }
 
     const rockAssetSpecs = [
       { name: 'Rock_Medium_1', scale: 0.78, castShadow: true },
@@ -712,8 +748,12 @@ export default {
         { id: 'building-type-k', file: 'packs/city-kit-suburban/building-type-k.glb', targetHeight: 6.5, castShadow: true },
       ],
       placements: buildingPlacements, heightAt, low, category: 'town-buildings',
-      onLoaded: () => {
-        for (const placement of buildingPlacements) colliders.addBox(placement.x, placement.z, 7.5, 6.5);
+      // colliders match each model's real footprint (they used to be a fixed 15 x 13 m box, up to 4 m too big)
+      onLoaded: ({ footprint }) => {
+        for (const placement of buildingPlacements) {
+          const f = footprint(placement);
+          if (f) colliders.addBox(placement.x, placement.z, f.hw * 0.92, f.hd * 0.92);
+        }
       },
     });
     addInstancedLibrarySet({
@@ -748,6 +788,13 @@ export default {
         { id: 'van', file: 'packs/car-kit/van.glb', targetHeight: 2.15, castShadow: true },
       ],
       placements: parkedVehiclePlacements, heightAt, low, category: 'parked-vehicles',
+      // parked farm / town vehicles are solid (they used to be drive-through scenery)
+      onLoaded: ({ footprint }) => {
+        for (const placement of parkedVehiclePlacements) {
+          const f = footprint(placement);
+          if (f) colliders.addBox(placement.x, placement.z, f.hw * 0.92, f.hd * 0.92);
+        }
+      },
     });
     addInstancedLibrarySet({
       group,

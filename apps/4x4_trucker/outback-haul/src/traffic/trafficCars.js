@@ -1,37 +1,6 @@
-import { BufferGeometry, BufferAttribute, InstancedMesh, MeshLambertMaterial, MeshBasicMaterial, Object3D, Color } from 'three';
+import { InstancedMesh, MeshLambertMaterial, MeshBasicMaterial, Object3D, Color } from 'three';
 import { lerp } from '../util/math.js';
-
-/** Builds one merged low-poly geometry out of boxes, with per-vertex colours. */
-class GeoBuilder {
-  constructor() { this.pos = []; this.nrm = []; this.col = []; }
-
-  box(w, h, d, x, y, z, color) {
-    const hx = w / 2, hy = h / 2, hz = d / 2;
-    const faces = [
-      [[-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz], [0, 0, 1]],
-      [[hx, -hy, -hz], [-hx, -hy, -hz], [-hx, hy, -hz], [hx, hy, -hz], [0, 0, -1]],
-      [[hx, -hy, hz], [hx, -hy, -hz], [hx, hy, -hz], [hx, hy, hz], [1, 0, 0]],
-      [[-hx, -hy, -hz], [-hx, -hy, hz], [-hx, hy, hz], [-hx, hy, -hz], [-1, 0, 0]],
-      [[-hx, hy, -hz], [-hx, hy, hz], [hx, hy, hz], [hx, hy, -hz], [0, 1, 0]],
-    ];
-    for (const f of faces) {
-      for (const i of [0, 1, 2, 0, 2, 3]) {
-        const p = f[i];
-        this.pos.push(p[0] + x, p[1] + y, p[2] + z);
-        this.nrm.push(...f[4]);
-        this.col.push(...color);
-      }
-    }
-  }
-
-  geometry() {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
-    g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nrm), 3));
-    g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3));
-    return g;
-  }
-}
+import { GeoBuilder } from '../util/geoBuilder.js';
 
 // Vertex colours multiply with the per-car paint colour, so "paint" parts are white and the rest are dark.
 const PAINT = [1, 1, 1], TYRE = [0.07, 0.07, 0.08], GLASS = [0.1, 0.14, 0.18];
@@ -98,8 +67,8 @@ export class TrafficCarRenderer {
     this.lightMat = new MeshBasicMaterial({ vertexColors: true });
     this.types = CAR_TYPES.map((t) => {
       const { body, lights } = t.build();
-      const bodyMesh = new InstancedMesh(body.geometry(), this.bodyMat, capacity);
-      const lightMesh = new InstancedMesh(lights.geometry(), this.lightMat, capacity);
+      const bodyMesh = new InstancedMesh(body.geometry(), this.bodyMat, Math.max(1, capacity));
+      const lightMesh = new InstancedMesh(lights.geometry(), this.lightMat, Math.max(1, capacity));
       bodyMesh.setColorAt(0, new Color(1, 1, 1)); // allocates instanceColor before the first compile
       for (const m of [bodyMesh, lightMesh]) { m.frustumCulled = false; m.count = 0; group.add(m); }
       bodyMesh.castShadow = true;

@@ -21,6 +21,17 @@ These GLB files are fetched from `api.flockbay.com` at runtime. An internet conn
 
 Optional credit: `Vehicle models by Kenney (Kenney.nl), CC0 1.0.` Attribution is not required by CC0 but is appreciated.
 
+## Hosting note: don't depend on a third-party URL
+
+The `modelUrl` entries in `src/vehicles/vehicleDefs.js` point at a third-party host. They are only a fallback: the loader looks for a
+local file first. To be independent of that host, download the GLBs listed above once and put them next to the game as
+`<model>.glb` (the `model` field of each vehicle, e.g. `seltos-style-suv.glb`):
+
+* static entry page: `outback-haul/models/`
+* Vite build: `outback-haul/public/models/`
+
+The Kenney Car Kit itself is CC0 and can be downloaded from kenney.nl.
+
 ## Outback nature scenery (selected Quaternius models, CC0 1.0)
 
 Outback v5 can load a curated subset of the Quaternius Stylized Nature MegaKit through the public `assets/quaternius-nature/` folder in The Wild Between repository. The model files themselves are CC0 1.0, as stated in that repository's `assets/quaternius-nature/LICENSE.txt`; the Wild Between game's MIT code is not copied into Outback Haul.
@@ -71,3 +82,10 @@ The selected buildings, signs, poles, fences, parked vehicles, crops, logs and a
 ## Outback v6.1 tree-shape correction
 
 The Outback biome no longer uses Kenney's broad `tree-default`, `tree-detailed`, or `tree-oak` models. It uses only `tree-thin` and `tree-tall`, with narrower horizontal scale and slightly reduced target heights. The procedural fallback was also reshaped to use a taller trunk, lighter branch structure, and small elongated leaf clusters rather than seven large round crown lobes. Other maps and the rest of the v6 world props are unchanged.
+
+## Added in the all-maps scenery pass (Kenney Nature Kit, CC0, via the same jsDelivr mirror)
+
+`tree-default`, `tree-oak`, `tree-fat`, `tree-small`, `tree-detailed` (Green Valley, Metro City), `plant-bushlarge`, `plant-bushdetailed`,
+`plant-bush`, `plant-bushsmall`, `plant-flattall` (bushes), `grass`, `grass-large`, `grass-leafs` (Outback tufts), `flower-yellowa`,
+`flower-purplea`, `flower-reda` (Green Valley). All are in `packs/nature-kit/`. Foliage colours are overridden in code (see README).
+

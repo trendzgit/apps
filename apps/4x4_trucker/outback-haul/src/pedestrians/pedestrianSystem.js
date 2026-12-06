@@ -262,10 +262,11 @@ export class PedestrianSystem {
   // ---- interaction with vehicles ---------------------------------------------------------------
 
   /**
-   * Player collision (same signature as TrafficSystem.resolve). Fast contact knocks the pedestrian down and
-   * fines the player; slow contact just nudges them aside. Never bounces the player, so returns 0.
+   * Player collision (same signature as TrafficSystem.resolve). Fast contact from a vehicle knocks the pedestrian down and
+   * fines the player; slow contact, or anything done on foot (`onFoot`), just nudges them aside.
+   * Never bounces the player, so returns 0.
    */
-  resolve(pos, vel, radius, heading, halfLength) {
+  resolve(pos, vel, radius, heading, halfLength, onFoot = false) {
     const speed = Math.hypot(vel.x, vel.z);
     const reach = Math.max(0, halfLength - radius);
     const hs = Math.sin(heading), hc = Math.cos(heading);
@@ -276,7 +277,7 @@ export class PedestrianSystem {
         const dx = p.x - cx, dz = p.z - cz, R = radius + RADIUS;
         const d2 = dx * dx + dz * dz;
         if (d2 >= R * R) continue;
-        if (speed >= MIN_HIT_SPEED) {
+        if (speed >= MIN_HIT_SPEED && !onFoot) {
           const k = Math.min(speed * 0.45, 7) / speed;
           p.state = 'down'; p.t = 0; p.hitCd = 5;
           p.vx = vel.x * k; p.vz = vel.z * k;

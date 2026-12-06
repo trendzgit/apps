@@ -1,6 +1,6 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, HemisphereLight, DirectionalLight, FogExp2,
-  PCFSoftShadowMap, ACESFilmicToneMapping,
+  PCFShadowMap, ACESFilmicToneMapping, SRGBColorSpace,
 } from 'three';
 import { LOW_QUALITY } from '../config.js';
 
@@ -9,7 +9,9 @@ export function createStage() {
   const renderer = new WebGLRenderer({ alpha: true, antialias: !LOW_QUALITY });
   renderer.setPixelRatio(Math.min(devicePixelRatio, LOW_QUALITY ? 1.25 : 1.75));
   renderer.shadowMap.enabled = !LOW_QUALITY;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = PCFShadowMap;
+  // Make the modern output transform explicit; the visual regression pass will tune legacy palette values.
+  renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.3;
   document.body.prepend(renderer.domElement);

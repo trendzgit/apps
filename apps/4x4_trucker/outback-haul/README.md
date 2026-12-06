@@ -1,14 +1,24 @@
 # Outback Haul
 
-An open-world delivery driving game for the browser (Three.js + cannon-es), rebuilt from the original
+An open-world delivery driving game for the browser (Three.js r187 + cannon-es), rebuilt from the original
 single-file build into a readable, multi-map project.
 
 * **3 maps** - Outback (the original), Metro City (procedural city), Green Valley (farmland)
 * Deliver parcels, earn credits, level up **per map**, buy vehicles that work on **every** map
 * **Ambient traffic** on the City map: cars drive the road grid, obey traffic lights, turn at junctions, brake for you and honk
-* **On-foot exploration**: leave a stopped vehicle, sprint by default or hold Ctrl / WALK to slow down, with a high overhead follow camera and nearby vehicle interaction
+* **Pedestrians** on the City map: they walk the sidewalks, wait at kerbs, cross only on red, dodge you, and cars stop for them
+* **On foot:** stop and press **E** to climb out (animated doors), run around the city, get back in, or **take a street car**:
+  its occupants climb out and run off, and the car becomes yours. Cars you leave behind stay parked and solid.
 * Day/night cycle, 4 camera views incl. a working cockpit with gauges and a rear-view mirror
 * Touch controls + keyboard. No asset files required.
+
+## Two ways to run it
+
+* **Static, no build (Cloudflare Pages etc.):** serve the folder that contains `index.html` + `outback-haul/`. The entry page loads
+  Three.js and cannon-es from jsDelivr through an import map, so it needs internet.
+* **Vite (dev server / bundled build):** from `outback-haul/`, the commands below. Works offline and can produce a single file.
+
+The HUD markup exists in both entry pages (`../index.html` and `index.html`). `npm run check:entries` fails if they drift apart.
 
 ## Run it
 
@@ -17,14 +27,16 @@ npm install
 npm run dev            # http://localhost:5173
 npm run build          # dist/         (multi-file, supports public/models/*.glb)
 npm run build:single   # dist-single/  (ONE index.html, like the original)
+npm run check:entries  # the two entry pages must have the same HUD markup
 ```
 
-To publish the updated single-file game at the existing `4x4_trucker/index.html` route, run `npm run build:single` and copy `dist-single/index.html` to `../index.html` (PowerShell: `Copy-Item .\dist-single\index.html ..\index.html -Force`). The checked-in parent `index.html` is the previous generated bundle; keep it unchanged until you have built and tested the new one.
+Performance checks: open `?bench=1` for the fixed Outback benchmark HUD (Dusty Creek ↔ Red Rock), or `?stats=1` for metrics only. Run the route once to warm up, then repeat it for 60–90 seconds; use **Copy benchmark results** and send the JSON from each phone. Keep browser, quality (`?q=low` / default), camera and route identical. The HUD reports FPS, 5-second average/low, draw calls, triangles, Three.js geometry/texture counts, and an approximate texture-memory estimate (not exact GPU allocation).
 
 URL options: `?map=city` (skip the menu; ids: `outback`, `city`, `farmland`), `?q=low` (no shadows/AA/mirror),
-`?traffic=N` (number of AI cars; `0` = none; low quality uses fewer by default), `?debug` (exposes `window.__game` for the console, e.g. `__game.update(1/60)` to fast-forward physics).
+`?traffic=N` (AI cars; `0` = none), `?peds=N` (pedestrians; `0` = none) - low quality uses ~60% of the defaults, `?debug` (exposes `window.__game` for the console, e.g. `__game.update(1/60)` to fast-forward physics).
 
-Controls: arrows / WASD drive; stop and press `E` to exit; on foot use WASD / arrows to sprint by default, hold `Ctrl` to walk, and drag to orbit the overhead camera; press `E` beside parked or traffic vehicles to enter/take them. `R` returns to start, `C` cycles vehicle cameras, `M` mutes, `Esc` opens the map menu. On touch screens, the directional pads work for walking and the ⚡ pad sprints.
+Controls: arrows / WASD drive, `R` back to start, `C` camera, `M` mute, `Esc` map menu, `E` get out / in / take a street car.
+On foot: WASD / arrows sprint (default), hold `Ctrl` (or the WALK button) to walk, drag to orbit the overhead camera.
 
 ## Project layout
 
@@ -40,12 +52,13 @@ src/
     colliders.js          spatial-hash of circle/box colliders
     audio.js  particles.js
   vehicles/
-    vehicleDefs.js        the 4 vehicles (Seltos-style SUV, Ute, Road Truck, Quad; stats + proportions)  <- add vehicles here
+    vehicleDefs.js        the 4 vehicles (stats + proportions)  <- add vehicles here
     vehicleModels.js      procedural models + optional .glb loader
     cockpit.js            interior, gauges, steering wheel
   game/
-    game.js               wires everything, main loop, map loading
-    characterController.js third-person pedestrian movement, collisions and procedural walk cycle
+    game.js               wires everything, main loop, map loading, vehicle <-> on-foot modes
+    characterController.js  the on-foot character: articulated rig, movement, collisions, door/seat animation
+    standingVehicles.js   parked / just-exited cars as obstacles for driving and for AI traffic
     jobs.js               delivery jobs + economy (per-map overrides)
     save.js               save format v2 + migration of the old save
     cameraRig.js  hud.js  input.js  minimap.js  mapSelect.js
@@ -54,6 +67,10 @@ src/
     trafficSystem.js      the AI: car following, junction control, player interaction, collisions
     trafficCars.js        4 low-poly car types, instanced rendering (~8 draw calls for the whole fleet)
     signalsView.js        traffic-signal masts and lamps
+  pedestrians/            pedestrians (see below)
+    pedNetwork.js         walkable graph: sidewalk corners, sidewalk edges, zebra crossings
+    pedestrianSystem.js   the AI: walking, waiting, crossing, dodging, knock-down, interaction with cars
+    pedestrianModels.js   animated low-poly people, instanced (6 draw calls for everyone)
   maps/
     index.js              map registry  <- add maps here
     mapTypes.js           THE MAP CONTRACT (read this first)
@@ -77,6 +94,20 @@ A map is just data + one `build()` function:
 
 Because layout is derived from pure functions, thumbnails/minimaps never need the 3D scene.
 
+## On foot, parking and taking street cars
+
+Added by the project owner; merged here.
+
+* **Exit / enter:** stop (under ~2.5 km/h), press **E**. The door swings open, the driver steps out, and the car stays where you left it.
+  Walk back and press **E** to get in again. Every car you've left stays parked in the world until you change map.
+* **Take a street car:** stand beside a traffic car and press **E**. It's removed from traffic and becomes yours (a "Stolen ..." vehicle);
+  its driver and passengers leave through their own doors and run away. A replacement car re-enters traffic ~25 s later.
+* **Solid world:** parked cars block the driven car and AI cars stop for them; on foot you can't walk through buildings, cars or people.
+  Walking into pedestrians nudges them aside (no fine, no knock-down); sprinting at them makes them sidestep.
+* **Vehicle models:** the four garage vehicles and street cars can load Kenney Car Kit GLBs. A local file is tried first
+  (`public/models/<name>.glb` when built with Vite; `outback-haul/models/<name>.glb` for the static entry), then the remote
+  `modelUrl` in `vehicleDefs.js`. If neither loads, the procedural body is kept. See `ASSET_SOURCES.md`.
+
 ## Traffic
 
 Maps opt in with a `traffic` block (City does): `traffic: { kind: 'grid', pitch, roadWidth, min, max, count }`.
@@ -91,13 +122,26 @@ Maps opt in with a `traffic` block (City does): `traffic: { kind: 'grid', pitch,
   re-spawned ahead, out of sight, so density stays high where you are.
 * Tuning constants (speeds, gaps, light timing) are at the top of `trafficSystem.js` / `gridNetwork.js`.
 
-Not covered yet: ambient pedestrian crowds, lane changes/overtaking, emergency vehicles, and traffic on non-grid maps (Outback / Green Valley).
+Not covered yet: lane changes/overtaking, emergency vehicles, traffic on non-grid maps (Outback / Green Valley).
 
-## On-foot exploration
+## Pedestrians
 
-The player can leave a stopped vehicle with the physical `KeyE` shortcut (or the on-screen interaction button), sprint by default using WASD / arrow keys, and hold `Ctrl` (or touch WALK) to move at walking pace. The camera follows from high above and just behind the character; drag on the canvas to orbit it. On-foot movement resolves against map colliders, ambient traffic and parked vehicles. The shortcut listens to both `event.code` (`KeyE`) and the normalized key value (`e`/`E`).
+Maps opt in with `pedestrians: { count, bubble, fine }` next to a grid `traffic` block (City does). They share the traffic
+system's junctions and signal clock.
 
-The character is a procedural low-poly rig with a facial detail, clothing variations, optional caps/backpacks, and idle/walk/run limb animation. Player vehicle doors have hinged open/close animation. Street-car takeovers generate one to four seat occupants according to vehicle class; each occupant exits through a side door and flees. Ambient pedestrian crowds, authored skinned animation clips, jumping and combat remain future work.
+* **Walkways:** a graph of the four sidewalk corners at every junction. People walk along block sides and choose a random way at
+  each corner. They only leave the sidewalk on a zebra crossing.
+* **Crossing:** they wait at the kerb until the road they want to cross has been red for long enough to finish (about 10 s left),
+  and only when no moving car is near the crossing ("look both ways") and you aren't speeding toward it. Crowds form at corners.
+  If the light is about to change mid-crossing they hurry.
+* **Cars stop for people:** AI cars see anyone in their path (including on the crossing they're about to turn onto, and they won't
+  enter a junction while someone is on it).
+* **You:** pedestrians sidestep a car driven at them. If you hit one faster than ~9 km/h they are knocked down (no gore), get back
+  up after ~3 s and walk on, you slow slightly and pay a fine (`fine` credits, default 50). Slower contact just nudges them aside.
+* **Performance:** ~0.05 ms per frame for 55 people. They live in a ~180 m bubble around you and are re-spawned out of sight.
+* Tuning constants are at the top of `pedestrianSystem.js`.
+
+Not covered yet: jaywalking, groups/conversations, people entering buildings or vehicles (taxi fares), pedestrians on the rural maps.
 
 ## Adding / tuning vehicles
 
@@ -128,6 +172,8 @@ Cash and owned vehicles are shared; levels are per map. An old `outbackhaul1` sa
   job balance, home position) is now data on the map.
 
 ## Next steps (not built yet)
+
+Police/wanted system, weather, damage, more job types (taxi fares using the pedestrians, races), vehicle upgrades, traffic and pedestrians for the rural maps.
 
 Ambient pedestrian crowds, authored skinned animation clips, jumping, police/wanted system, weather, vehicle damage, more job types (taxi, races), vehicle upgrades, and traffic for the rural maps.
 
@@ -186,3 +232,30 @@ For asset credits, model names, hosting and CC0 notes, see [ASSET_SOURCES.md](./
 ### Scenic Outback v6.1 — tree silhouette correction
 
 The Outback tree mix now uses only the slim/tall CC0 Kenney nature models, scaled narrower and slightly smaller. Broad round default/oak tree variants have been removed from this biome. Its procedural fallback now uses smaller elongated foliage clusters and a more open branch pattern. Road geometry, vehicle spawn and gameplay systems are unchanged.
+
+### Scenery notes: loading, collisions, performance
+
+* **Where models come from:** the Outback scenery loads CC0 models (Quaternius nature, Kenney props) from jsDelivr mirrors of GitHub repos.
+  If a category can't be fetched (offline, host down) it silently keeps its procedural stand-in and the game plays normally.
+  Each category succeeds or fails independently. Switching maps while downloads are in flight is safe: stale results are discarded.
+* **Colliders match the models:** `libraryAssets.js` measures each model and hands `onLoaded({ footprint })` the real size of every placement,
+  so buildings and parked vehicles get boxes that fit them (they were a fixed 15 x 13 m box, up to ~4 m too large for the small houses,
+  and the parked vehicles had none). Colliders are only added when the models actually load.
+* **Texture encoding (Quaternius):** this renderer has no sRGB output encoding, so glTF colour textures flagged sRGB came out too dark
+  (the rocks were nearly black). `natureAssets.js` re-flags them as linear. The Kenney models are left as they were: they are tuned to look
+  richer in the current pipeline and would turn pale if re-flagged. If you ever switch the renderer to sRGB output, remove that line.
+* **Scenery on all three maps:** Outback, Green Valley and Metro City now use the same CDN loader with procedural fallbacks.
+  Kenney's nature-kit foliage is a minty teal (flat `leafsGreen` / `grass` materials), so each map recolours it with the loader's
+  `recolor: { materialName: [r, g, b] }` option: dry olive for the outback, fresh greens for the valley and the city. Bark is darkened
+  to brown. Edit the colours in `outback.js`, `farmland.js` and `city.js`.
+  * **Outback:** trees recoloured olive; shrubs and grass swapped to cheap Kenney models. `USE_KENNEY_SHRUBS` / `USE_KENNEY_GRASS` at the
+    top of `outback.js` switch back to the Quaternius ones (900 / ~820 triangles per instance; their red leaf texture also reads pink).
+  * **Green Valley:** five Kenney tree varieties (the old icosphere trees remain as the fallback), 170 bushes, wild flowers along the road verges.
+  * **Metro City:** Kenney trees in the parks and the edge ring, plus about 400 new street trees on the kerbs, halfway between the lamps so
+    they never touch lamps, signals or the pedestrians' sidewalk lane. Each is solid.
+* **Performance (triangles per frame at `?q=low`, measured with the real models; software GL, so triangle counts rather than frame rates):**
+  Outback **211k** (was 415k: shrubs 135k -> 10k, grass 115k -> 37k), Green Valley **168k** (was 169k), Metro City **166k** (was 127k).
+  Draw calls stay between 67 and 129. Scenery meshes are still not frustum-culled (`frustumCulled = false`), so everything is drawn every
+  frame whichever way you look; splitting instances into ~100 m tiles would let the camera cull them.
+* **Tried and dropped:** corn in Green Valley's crop fields. Spread over the map it reads as stray sticks, and filling a field densely
+  costs ~100k triangles. Crop rows would need a ground texture or a much cheaper model.

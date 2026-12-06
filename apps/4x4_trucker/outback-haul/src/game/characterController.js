@@ -151,10 +151,12 @@ export class CharacterController {
   }
 
   /**
-   * Move relative to the orbit camera. Static map colliders, ambient traffic and the parked
-   * player's vehicle all block the character.
+   * Move relative to the orbit camera. Static map colliders, moving obstacles (traffic cars, pedestrians)
+   * and the player's standing vehicles all block the character.
+   *
+   * @param dynamics one object or an array with resolve(pos, vel, radius, heading, halfLength, onFoot)
    */
-  update(dt, movement, cameraYaw, map, colliders, traffic, vehicleObstacle, sprint = false) {
+  update(dt, movement, cameraYaw, map, colliders, dynamics, vehicleObstacle, sprint = false) {
     const right = movement.x || 0;
     const forward = movement.y || 0;
     const inputLen = Math.hypot(right, forward);
@@ -175,7 +177,7 @@ export class CharacterController {
     const vel = { x: this.velocity.x, z: this.velocity.z };
     const heading = Math.atan2(vel.x, vel.z);
     resolveColliders(colliders, pos, vel, RADIUS, heading, 0);
-    if (traffic) traffic.resolve(pos, vel, RADIUS, heading, 0);
+    for (const d of Array.isArray(dynamics) ? dynamics : dynamics ? [dynamics] : []) d.resolve(pos, vel, RADIUS, heading, 0, true);
     if (vehicleObstacle) {
       const obstacles = Array.isArray(vehicleObstacle) ? vehicleObstacle : [vehicleObstacle];
       for (const obstacle of obstacles) if (obstacle) this._resolveVehicle(pos, vel, RADIUS, obstacle);

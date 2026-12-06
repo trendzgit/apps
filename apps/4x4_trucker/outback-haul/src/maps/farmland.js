@@ -5,6 +5,7 @@ import {
 import { clamp, smoothstep, makeRng } from '../util/math.js';
 import { createTerrainGeometry, createGroundTexture } from './builders/terrain.js';
 import { placeInstance } from './builders/instancing.js';
+import { addInstancedLibrarySet } from './builders/libraryAssets.js';
 
 /**
  * MAP 3 - Green Valley. Rolling farmland: a patchwork of crop fields (wheat, pasture, ploughed mud),
@@ -137,6 +138,7 @@ export default {
     const put = (mesh, i, x, z, scale, yOffset, yScale = 1) =>
       placeInstance(mesh, i, { x, z, y: heightAt(x, z), scale, yOffset, yScale, yaw: rng() * 6 });
 
+    const treeSpots = [];
     for (let n = 0; n < TREES; ) {
       const [x, z] = spot();
       if (!free(x, z)) continue;
@@ -145,6 +147,7 @@ export default {
       put(crowns, n, x, z, s, 5.6, 0.85);
       put(crowns2, n, x + 1.4 * s, z - 0.9 * s, s * 0.8, 4.7, 0.85);
       colliders.addCircle(x, z, 0.65 * s);
+      treeSpots.push({ x, z, s });
       n++;
     }
     for (let n = 0; n < ROCKS; ) {
@@ -168,6 +171,58 @@ export default {
       m.castShadow = true;
       group.add(m);
     }
+
+    // ---- Kenney CC0 scenery ---------------------------------------------------------------------------------
+    // Real tree / bush / flower / corn models replace the placeholder trees (kept as the fallback if they can't load) and add
+    // new scenery. Kenney's foliage is minty teal, so each model is recoloured to a natural green; bark gets a darker brown.
+    // A separate random stream keeps all of the layout above unchanged.
+    const arng = makeRng(77);
+    const lib = { group, heightAt, low, label: 'Green Valley' };
+    const green = (r, g, b) => ({ leafsGreen: [r, g, b], grass: [r, g, b], woodBark: [0.4, 0.27, 0.18] });
+    const nk = (name) => `packs/nature-kit/${name}.glb`;
+
+    const treeSpecs = [
+      { id: 'tree-default', file: nk('tree-default'), targetHeight: 7.2, castShadow: true, recolor: green(0.34, 0.64, 0.22), weight: 3 },
+      { id: 'tree-oak', file: nk('tree-oak'), targetHeight: 7.6, castShadow: true, recolor: green(0.26, 0.56, 0.2), weight: 3 },
+      { id: 'tree-fat', file: nk('tree-fat'), targetHeight: 6.2, castShadow: true, recolor: green(0.4, 0.68, 0.26), weight: 2 },
+      { id: 'tree-small', file: nk('tree-small'), targetHeight: 5.6, castShadow: true, recolor: green(0.3, 0.6, 0.24), weight: 2 },
+      { id: 'tree-detailed', file: nk('tree-detailed'), targetHeight: 7.4, castShadow: true, recolor: green(0.28, 0.58, 0.26), weight: 1 },
+    ];
+    const treePool = treeSpecs.flatMap((t) => Array(t.weight).fill(t.id));
+    addInstancedLibrarySet({
+      ...lib, specs: treeSpecs, fallback: [trunks, crowns, crowns2], category: 'kenney-trees',
+      placements: treeSpots.map((t) => ({ x: t.x, z: t.z, yaw: arng() * 6.28, scale: t.s * 0.95, model: treePool[(arng() * treePool.length) | 0] })),
+    });
+
+    const scatter = (count, accept, make) => { // random accepted positions -> placements
+      const out = [];
+      for (let tries = 0; out.length < count && tries < count * 60; tries++) {
+        const [x, z] = [(arng() - 0.5) * 960, (arng() - 0.5) * 960];
+        if (accept(x, z)) out.push(make(x, z));
+      }
+      return out;
+    };
+
+    const bushSpecs = [
+      { id: 'plant-bushlarge', file: nk('plant-bushlarge'), targetHeight: 1.2, castShadow: false, recolor: green(0.3, 0.58, 0.2) },
+      { id: 'plant-bushsmall', file: nk('plant-bushsmall'), targetHeight: 0.8, castShadow: false, recolor: green(0.34, 0.6, 0.22) },
+      { id: 'plant-flattall', file: nk('plant-flattall'), targetHeight: 0.7, castShadow: false, recolor: green(0.4, 0.64, 0.24) },
+    ];
+    addInstancedLibrarySet({
+      ...lib, specs: bushSpecs, fallback: [], category: 'kenney-bushes',
+      placements: scatter(170, free, (x, z) => ({ x, z, yaw: arng() * 6.28, scale: 0.8 + arng() * 0.8, model: bushSpecs[(arng() * 3) | 0].id })),
+    });
+
+    // wild flowers in small clusters along the road verges
+    const flowerSpecs = ['flower-yellowa', 'flower-purplea', 'flower-reda'].map((id) => (
+      { id, file: nk(id), targetHeight: 0.55, castShadow: false, recolor: { grass: [0.3, 0.6, 0.22] } }));
+    const flowerPlacements = [];
+    for (const c of scatter(42, (x, z) => { const d = roadDistance(x, z); return d > 4.2 && d < 10 && farmBlend(x, z) >= 1; }, (x, z) => ({ x, z }))) {
+      for (let k = 0; k < 3; k++) {
+        flowerPlacements.push({ x: c.x + (arng() - 0.5) * 2.2, z: c.z + (arng() - 0.5) * 2.2, yaw: arng() * 6.28, scale: 0.9 + arng() * 0.6, model: flowerSpecs[(arng() * 3) | 0].id });
+      }
+    }
+    addInstancedLibrarySet({ ...lib, specs: flowerSpecs, fallback: [], category: 'kenney-flowers', placements: flowerPlacements });
 
     // ---- farms: barn, farmhouse, silo ----------------------------------------------------------
     const roofMat = lambert(0x6e3a2e), barnMat = lambert(0xa5322b), houseMat = lambert(0xeee6d8);

@@ -60,3 +60,60 @@ body.cp #mm:not(.big){display:none}
 #footHelp{display:none;top:calc(46px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));right:auto;max-width:min(430px,calc(100vw - 16px));font-size:12px;line-height:1.35;z-index:7;white-space:normal}
 body.on-foot #footHelp{display:block}
 
+
+
+/* Optional Phase 0 performance HUD; only created for ?stats=1 or ?bench=1. */
+#perfHud {
+  position: fixed;
+  z-index: 10000;
+  top: max(155px, calc(145px + env(safe-area-inset-top)));
+  right: max(10px, env(safe-area-inset-right));
+  width: min(290px, calc(100vw - 20px));
+  padding: 10px 12px;
+  color: #edf5ff;
+  background: rgba(7, 15, 25, .88);
+  border: 1px solid rgba(151, 190, 224, .28);
+  border-radius: 11px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.28);
+  backdrop-filter: blur(10px);
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  pointer-events: auto;
+}
+#perfHud .perf-title {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  color: #9fc8ef;
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+#perfHud .perf-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 12px;
+}
+#perfHud .perf-grid span { color: #aab8c8; }
+#perfHud .perf-grid strong { color: #fff; font-size: 12px; text-align: right; }
+#perfHud .perf-route {
+  display: grid;
+  gap: 4px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255,255,255,.16);
+  color: #cbd7e4;
+}
+#perfHud .perf-route b { color: #a9d2ff; letter-spacing: .06em; }
+#perfHud button {
+  width: 100%;
+  margin-top: 9px;
+  padding: 7px 9px;
+  color: #081522;
+  background: #b8d9f6;
+  border: 0;
+  border-radius: 7px;
+  font: 700 11px system-ui, sans-serif;
+}
+@media (max-width: 600px) {
+  #perfHud { width: min(250px, calc(100vw - 20px)); padding: 8px 10px; }
+  #perfHud .perf-route { font-size: 10px; }
+}

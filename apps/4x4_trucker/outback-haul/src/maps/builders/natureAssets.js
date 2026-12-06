@@ -1,4 +1,4 @@
-import { Box3, Group, InstancedMesh, Object3D } from 'three';
+import { Box3, Group, InstancedMesh, NoColorSpace, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // Selected Quaternius Stylized Nature MegaKit models, distributed as CC0 assets
@@ -18,7 +18,7 @@ function loadModel(loader, name) {
 /**
  * Loads a set of ordinary glTF (not meshopt/KTX2) models and creates one or more
  * InstancedMeshes per source model. That keeps the asset pack compatible with the
- * game's existing Three.js r128 GLTFLoader and avoids one draw call per tree.
+ * game's existing modern Three.js GLTFLoader and avoids one draw call per tree.
  *
  * placements are pre-authored by the map and include {x,z,yaw,scale,model}.
  * Procedural meshes are hidden only after every model in the category succeeded.
@@ -72,6 +72,10 @@ export async function addInstancedNatureSet({
       if (!sourceMeshes.length) throw new Error(`${spec.name} contains no mesh geometry`);
 
       for (const source of sourceMeshes) {
+        // This legacy asset pipeline expects untagged linear sampling, so glTF colour textures (flagged sRGB by the loader) get decoded to linear and
+        // never re-encoded: dark textures such as the rocks came out near-black. Treat them as linear so they look as authored.
+        const map = source.material.map;
+        if (map && map.colorSpace !== NoColorSpace) { map.colorSpace = NoColorSpace; map.needsUpdate = true; }
         const geometry = source.geometry.clone();
         geometry.applyMatrix4(source.matrixWorld);
         geometry.translate(0, -groundOffset, 0);

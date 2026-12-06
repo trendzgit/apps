@@ -1,8 +1,8 @@
-import { Box3, Group, InstancedMesh, Object3D, Vector3 } from 'three';
+import { Box3, Group, InstancedMesh, Object3D, Vector3, SRGBColorSpace } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // Kenney's 1,883-model CC0 library, mirrored as self-contained GLB files.
-// GLB keeps each model's materials/textures embedded and works with Three.js r128.
+// GLB keeps each model's materials/textures embedded and works with the project's current Three.js GLTFLoader.
 export const KENNEY_LIBRARY_BASE = 'https://cdn.jsdelivr.net/gh/Hidencod/tge-assets@main/';
 const dummy = new Object3D();
 const sizeVector = new Vector3();
@@ -17,6 +17,11 @@ function loadAsset(loader, file) {
  * Loads selected CC0 Kenney GLB files and batches identical model pieces with
  * InstancedMesh. Each category fails independently, so an unavailable pack does
  * not prevent Outback from loading. placements use {model,x,z,yaw,scale,yOffset}.
+ * onLoaded({footprint}) runs after success; footprint(placement) gives the real {hw,hd} for colliders.
+ *
+ * spec.recolor = { materialName: [r, g, b] } recolours matching materials (on a clone, so nothing else is affected). Kenney's
+ * nature kit uses flat-colour materials - `leafsGreen` and `grass` are a minty teal - so each map retints them for its biome.
+ * `label` names the map in log messages and group names.
  */
 export async function addInstancedLibrarySet({
   group,
@@ -27,7 +32,9 @@ export async function addInstancedLibrarySet({
   fallback = [],
   category = 'library-assets',
   onLoaded = null,
+  label = 'Outback',
 }) {
+  const tag = label.toLowerCase().replace(/\s+/g, '-');
   if (!group || !specs?.length || !placements?.length) return false;
 
   const usedSpecs = specs.filter((spec) => placements.some((p) => p.model === spec.id));
@@ -39,7 +46,7 @@ export async function addInstancedLibrarySet({
   try {
     loaded = await Promise.all(usedSpecs.map((spec) => loadAsset(loader, spec.file)));
   } catch (error) {
-    console.warn(`[Outback] ${category} could not load from Kenney library; existing scenery retained.`, error);
+    console.warn(`[${label}] ${category} could not load from Kenney library; existing scenery retained.`, error);
     return false;
   }
 
@@ -47,8 +54,9 @@ export async function addInstancedLibrarySet({
   if (!group.parent) return false;
 
   const assetGroup = new Group();
-  assetGroup.name = `outback-${category}`;
+  assetGroup.name = `${tag}-${category}`;
   const prepared = [];
+  const footprints = new Map();
 
   try {
     for (let modelIndex = 0; modelIndex < usedSpecs.length; modelIndex++) {
@@ -62,6 +70,11 @@ export async function addInstancedLibrarySet({
       const bounds = new Box3().setFromObject(root);
       const modelHeight = Math.max(0.001, bounds.getSize(sizeVector).y);
       const sizeScale = Number.isFinite(spec.targetHeight) ? spec.targetHeight / modelHeight : (spec.scale ?? 1);
+      // world-space footprint of this model at its final scale (used to build matching colliders)
+      footprints.set(spec.id, {
+        w: sizeVector.x * sizeScale * (spec.scaleX ?? 1),
+        d: sizeVector.z * sizeScale * (spec.scaleZ ?? 1),
+      });
       const groundOffset = Number.isFinite(bounds.min.y) ? bounds.min.y : 0;
       const sourceMeshes = [];
       root.traverse((node) => {
@@ -76,7 +89,13 @@ export async function addInstancedLibrarySet({
         if (!geometry.attributes.normal) geometry.computeVertexNormals();
         geometry.computeBoundingSphere();
 
-        const instances = new InstancedMesh(geometry, source.material, modelPlacements.length);
+        let material = source.material;
+        const tint = spec.recolor?.[material.name];
+        if (tint) {
+          material = material.clone();
+          material.color.setRGB(tint[0], tint[1], tint[2], SRGBColorSpace);
+        }
+        const instances = new InstancedMesh(geometry, material, modelPlacements.length);
         instances.name = `${spec.id}-instances`;
         for (let i = 0; i < modelPlacements.length; i++) {
           const placement = modelPlacements[i];
@@ -107,12 +126,21 @@ export async function addInstancedLibrarySet({
     if (!assetGroup.children.length) throw new Error(`${category} produced no instanced meshes`);
     group.add(assetGroup);
     for (const mesh of fallback) mesh.visible = false;
-    if (typeof onLoaded === 'function') onLoaded();
-    console.info(`[Outback] Loaded ${category} from Kenney CC0 library (${assetGroup.children.length} instanced mesh parts).`);
+    if (typeof onLoaded === 'function') {
+      // footprint(placement) -> {hw, hd}: half-extents of the placed, rotated model's bounding box
+      const footprint = (placement) => {
+        const f = footprints.get(placement.model);
+        if (!f) return null;
+        const k = placement.scale ?? 1, c = Math.abs(Math.cos(placement.yaw ?? 0)), sn = Math.abs(Math.sin(placement.yaw ?? 0));
+        return { hw: (c * f.w * k + sn * f.d * k) / 2, hd: (sn * f.w * k + c * f.d * k) / 2 };
+      };
+      onLoaded({ footprint });
+    }
+    console.info(`[${label}] Loaded ${category} from Kenney CC0 library (${assetGroup.children.length} instanced mesh parts).`);
     return true;
   } catch (error) {
     for (const geometry of prepared) geometry.dispose();
-    console.warn(`[Outback] ${category} setup failed; existing scenery retained.`, error);
+    console.warn(`[${label}] ${category} setup failed; existing scenery retained.`, error);
     return false;
   }
 }

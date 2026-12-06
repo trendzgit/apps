@@ -135,6 +135,13 @@ export class GridNetwork {
     return outs;
   }
 
+  /** Seconds of red left for travel along `axis` (0 if it isn't red). Pedestrians use this to decide whether they can finish crossing. */
+  redRemaining(node, axis, time) {
+    let t = (time + node.phase) % CYCLE;
+    t = (t - (axis ? PHASE : 0) + CYCLE) % CYCLE;
+    return t >= G + Y ? CYCLE - t : 0;
+  }
+
   /** Traffic light for travel along `axis` (0 = x-axis roads, 1 = z-axis roads). */
   signal(node, axis, time) {
     let t = (time + node.phase) % CYCLE;

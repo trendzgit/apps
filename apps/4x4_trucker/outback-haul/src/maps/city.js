@@ -1,8 +1,9 @@
 import {
   Mesh, MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, CylinderGeometry, IcosahedronGeometry, BoxGeometry,
-  PlaneGeometry, BufferGeometry, BufferAttribute, CanvasTexture, RepeatWrapping, AdditiveBlending, Object3D,
+  PlaneGeometry, BufferGeometry, BufferAttribute, CanvasTexture, RepeatWrapping, AdditiveBlending, Object3D, SRGBColorSpace,
 } from 'three';
 import { makeRng, lerp } from '../util/math.js';
+import { addInstancedLibrarySet } from './builders/libraryAssets.js';
 
 /**
  * MAP 2 - Metro City. A 10x10 block grid, fully procedural (no asset files):
@@ -90,7 +91,7 @@ function getLayout() {
         const n = 14 + ((rng() * 8) | 0);
         for (let i = 0; i < n; i++) {
           const tx = cx + (rng() - 0.5) * 60, tz = cz + (rng() - 0.5) * 60;
-          if (Math.hypot(tx - cx, tz - cz) > 9) trees.push({ x: tx, z: tz, s: 0.8 + rng() * 0.5 });
+          if (Math.hypot(tx - cx, tz - cz) > 9) trees.push({ x: tx, z: tz, s: 0.8 + rng() * 0.5, kind: 'park' });
         }
       } else {
         const downtown = Math.max(0, 1 - Math.hypot(cx, cz) / 380);
@@ -130,8 +131,24 @@ function getLayout() {
   // tree line around the edge of the map
   for (let t = -480; t <= 480; t += 20) {
     for (const edge of [-462, 462]) {
-      trees.push({ x: t + (rng() - 0.5) * 6, z: edge + (rng() - 0.5) * 8, s: 1 + rng() * 0.6 });
-      if (Math.abs(t) < 430) trees.push({ x: edge + (rng() - 0.5) * 8, z: t + (rng() - 0.5) * 6, s: 1 + rng() * 0.6 });
+      trees.push({ x: t + (rng() - 0.5) * 6, z: edge + (rng() - 0.5) * 8, s: 1 + rng() * 0.6, kind: 'edge' });
+      if (Math.abs(t) < 430) trees.push({ x: edge + (rng() - 0.5) * 8, z: t + (rng() - 0.5) * 6, s: 1 + rng() * 0.6, kind: 'edge' });
+    }
+  }
+
+  // street trees on the kerb side of the sidewalk, halfway between the lamps (lamps stand at 14/42/70 m along a block side,
+  // trees at 28/56 m). The pedestrians' lane is 1 m further out, so they walk past without touching. Own random stream, so
+  // the building layout above never changes.
+  const srng = makeRng(5150);
+  const inCore = (c) => Math.abs(c) <= 5 * PITCH;
+  for (let k = MIN_B; k <= MAX_B + 1; k++) {
+    for (let j = MIN_B; j <= MAX_B; j++) {
+      for (const off of [28, 56]) {
+        for (const side of [-1, 1]) {
+          if (srng() < 0.55 && inCore(k * PITCH + side * 7)) trees.push({ x: k * PITCH + side * 7, z: j * PITCH + off, s: 0.75 + srng() * 0.25, kind: 'street' });
+          if (srng() < 0.55 && inCore(k * PITCH + side * 7)) trees.push({ x: j * PITCH + off, z: k * PITCH + side * 7, s: 0.75 + srng() * 0.25, kind: 'street' });
+        }
+      }
     }
   }
 
@@ -339,12 +356,13 @@ export default {
   ],
   /** ambient traffic: a lane graph over the road grid (see src/traffic/) */
   traffic: { kind: 'grid', pitch: PITCH, roadWidth: ROAD, min: -5, max: 5, count: 42, laneOffset: 3 },
+  /** pedestrians use the same grid (sidewalks + zebra crossings); fine = credits lost for knocking someone down */
   pedestrians: { count: 55, bubble: 180, fine: 50 },
   heightAt: () => 0,
   surfaceAt,
   minimapColor,
 
-  build({ group, colliders }) {
+  build({ group, colliders, low }) {
     const L = getLayout();
     const rng = makeRng(99);
     const T = makeTextures(rng);
@@ -427,6 +445,26 @@ export default {
     trunks.frustumCulled = crowns.frustumCulled = false;
     group.add(trunks, crowns);
 
+    // Kenney CC0 trees replace the icosphere placeholders (kept as the fallback if the models can't load). Their foliage is
+    // minty teal, so it is recoloured to a city-park green and the bark darkened to brown.
+    const green = (r, g, b) => ({ leafsGreen: [r, g, b], woodBark: [0.4, 0.27, 0.18] });
+    const nk = (name) => `packs/nature-kit/${name}.glb`;
+    const treeSpecs = [
+      { id: 'tree-small', file: nk('tree-small'), targetHeight: 5.2, castShadow: true, recolor: green(0.3, 0.6, 0.26) },
+      { id: 'tree-default', file: nk('tree-default'), targetHeight: 6.4, castShadow: true, recolor: green(0.34, 0.64, 0.26) },
+      { id: 'tree-oak', file: nk('tree-oak'), targetHeight: 7.0, castShadow: true, recolor: green(0.26, 0.55, 0.24) },
+      { id: 'tree-fat', file: nk('tree-fat'), targetHeight: 5.8, castShadow: true, recolor: green(0.38, 0.66, 0.28) },
+    ];
+    const pickRng = makeRng(31);
+    const streetModels = ['tree-small', 'tree-default'], parkModels = ['tree-default', 'tree-oak', 'tree-fat', 'tree-small'];
+    addInstancedLibrarySet({
+      group, specs: treeSpecs, heightAt: () => 0, low, fallback: [trunks, crowns], category: 'kenney-trees', label: 'City',
+      placements: L.trees.map((t, i) => {
+        const pool = t.kind === 'street' ? streetModels : parkModels;
+        return { x: t.x, z: t.z, yaw: i * 2.4, scale: t.s, model: pool[(pickRng() * pool.length) | 0] };
+      }),
+    });
+
     // ---- street lamps: poles, bulbs, and a soft ground glow that only shows at night ------------
     const poles = new InstancedMesh(new CylinderGeometry(0.09, 0.13, 7, 6), new MeshLambertMaterial({ color: 0x4b5057 }), L.lamps.length);
     const bulbMat = new MeshBasicMaterial({ color: 0x555555 });
@@ -450,7 +488,7 @@ export default {
       update(dt, { night }) {
         buildingMat.emissiveIntensity = night * 1.15;
         glowMat.opacity = night * 0.55;
-        bulbMat.color.setRGB(lerp(0.33, 1, night), lerp(0.33, 0.88, night), lerp(0.33, 0.55, night));
+        bulbMat.color.setRGB(lerp(0.33, 1, night), lerp(0.33, 0.88, night), lerp(0.33, 0.55, night), SRGBColorSpace);
       },
     };
   },
