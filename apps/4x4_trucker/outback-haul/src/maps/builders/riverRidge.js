@@ -76,13 +76,13 @@ function makeTrailTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#80644b';
+  ctx.fillStyle = '#927858';
   ctx.fillRect(0, 0, 128, 128);
   for (let i = 0; i < 720; i++) {
     const x = (i * 73) % 128;
     const y = (i * 47) % 128;
     const r = 0.35 + ((i * 17) % 11) * 0.075;
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(215,190,150,.22)' : 'rgba(35,25,17,.13)';
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(230,211,174,.24)' : 'rgba(45,34,24,.10)';
     ctx.beginPath();
     ctx.ellipse(x, y, r * 1.8, r, (i % 9) * 0.2, 0, Math.PI * 2);
     ctx.fill();
@@ -128,9 +128,9 @@ function makeSplashTexture() {
   return new CanvasTexture(canvas);
 }
 
-function buildRibbon(heightAt) {
+function buildRibbon(heightAt, baseHeightAt) {
   const segments = 150;
-  const halfWidth = 4.15;
+  const halfWidth = 3.2;
   const positions = new Float32Array((segments + 1) * 2 * 3);
   const uvs = new Float32Array((segments + 1) * 2 * 2);
   const indices = [];
@@ -145,7 +145,11 @@ function buildRibbon(heightAt) {
       const z = p.z + nz * halfWidth * sign;
       const k = (i * 2 + side) * 3;
       positions[k] = x;
-      positions[k + 1] = heightAt(x, z) + 0.12;
+      // Keep the ford visibly submerged: the trail bed sits just below the water surface,
+      // while the dry hillside section stays slightly proud of the terrain.
+      positions[k + 1] = riverRidgeWaterAt(x, z)
+        ? riverRidgeWaterHeight(baseHeightAt, x, z) - 0.04
+        : heightAt(x, z) + 0.08;
       positions[k + 2] = z;
       const uv = (i * 2 + side) * 2;
       uvs[uv] = side;
@@ -301,8 +305,8 @@ function createSplashPool(group) {
 
 export function buildRiverRidge({ group, baseHeightAt, heightAt, low }) {
   const trailTexture = makeTrailTexture();
-  const trail = new Mesh(buildRibbon(heightAt), new MeshStandardMaterial({
-    color: 0xb49a79, map: trailTexture, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1,
+  const trail = new Mesh(buildRibbon(heightAt, baseHeightAt), new MeshStandardMaterial({
+    color: 0xc3ad8a, map: trailTexture, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1,
   }));
   trail.receiveShadow = true;
   trail.castShadow = false;
@@ -310,14 +314,14 @@ export function buildRiverRidge({ group, baseHeightAt, heightAt, low }) {
 
   const flowTexture = makeFlowTexture();
   const water = new Mesh(buildWaterGeometry(baseHeightAt), new MeshPhysicalMaterial({
-    color: 0x75bdc6,
+    color: 0x8bc5cc,
     map: flowTexture,
     transparent: true,
-    opacity: 0.72,
-    roughness: 0.2,
-    metalness: 0.08,
-    clearcoat: 0.72,
-    clearcoatRoughness: 0.12,
+    opacity: 0.50,
+    roughness: 0.34,
+    metalness: 0.01,
+    clearcoat: 0.30,
+    clearcoatRoughness: 0.32,
     side: DoubleSide,
     depthWrite: false,
   }));
