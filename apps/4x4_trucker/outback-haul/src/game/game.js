@@ -132,7 +132,7 @@ export function createGame() {
     visual.group.add(lamp, lamp.target);
     visual.lamp = lamp;
 
-    tryLoadGlb(def, visual);
+    tryLoadGlb(def, visual, stage.renderer);
     visual.cockpit = createCockpit(def, $('mm'), cameraRig.mirrorTexture);
     cameraRig.setCockpit(null, visual.cockpit);
     hud.setVehicle(def.name);
@@ -166,7 +166,7 @@ export function createGame() {
     lamp.target.position.set(0, 0, 14);
     nextVisual.group.add(lamp, lamp.target);
     nextVisual.lamp = lamp;
-    if (loadModel && (def.model || def.modelUrl)) tryLoadGlb(def, nextVisual);
+    if (loadModel && (def.model || def.modelUrl)) tryLoadGlb(def, nextVisual, stage.renderer);
     nextVisual.cockpit = createCockpit(def, $('mm'), cameraRig.mirrorTexture);
     cameraRig.setCockpit(null, nextVisual.cockpit);
     return nextVisual;
@@ -312,6 +312,7 @@ export function createGame() {
       map = next;
       physics.setTerrain(map.heightAt, map.size, map.physicsDivisions);
       mapGroup = new Group();
+      mapGroup.userData.renderer = stage.renderer;
       stage.scene.add(mapGroup);
       mapRuntime = map.build({ group: mapGroup, colliders, low: LOW_QUALITY }) || {};
       atmosphere.configure(map.atmosphere);
@@ -607,7 +608,10 @@ export function createGame() {
     atmosphere.update(dt, player);
     visual.lamp.intensity = atmosphere.night * 1.6;
     traffic?.setNight(atmosphere.night);
-    mapRuntime?.update?.(dt, { night: atmosphere.night });
+    mapRuntime?.update?.(dt, { night: atmosphere.night, camera: stage.camera });
+    if (mapGroup?.userData.lodControllers?.length) {
+      for (const updateLod of mapGroup.userData.lodControllers) updateLod(stage.camera.position);
+    }
 
     hud.setClock(atmosphere.clockText);
     hud.setSpeed(Math.round(Math.abs(player.v) * 3.6));

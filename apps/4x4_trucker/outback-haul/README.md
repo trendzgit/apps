@@ -259,3 +259,22 @@ The Outback tree mix now uses only the slim/tall CC0 Kenney nature models, scale
   frame whichever way you look; splitting instances into ~100 m tiles would let the camera cull them.
 * **Tried and dropped:** corn in Green Valley's crop fields. Spread over the map it reads as stray sticks, and filling a field densely
   costs ~100k triangles. Crop rows would need a ground texture or a much cheaper model.
+
+## Phase 2 performance foundation
+
+The current renderer uses 100 m spatial tiles for instanced scenery. Tree GLBs in Outback, City, and Green Valley have distance-based LOD: nearby tiles use the authored model; distant tiles switch to a low-poly trunk/canopy impostor. The switch uses hysteresis to avoid flicker. Repeated model downloads are limited to three concurrent loads, and model categories load independently while procedural scenery remains visible as a fallback.
+
+### Self-host and compress scenery assets
+
+```bash
+npm install
+npm run assets:sync       # mirrors referenced Kenney GLBs + Quaternius glTF dependencies
+npm run assets:compress   # Meshopt geometry + KTX2 texture compression
+npm run build
+```
+
+`assets:sync` mirrors to both `../models/` (static Pages entry) and `public/models/` (Vite build). Runtime loading prefers the local mirror and falls back to the upstream CDN if a local asset is absent. Meshopt decoding is enabled in GLTFLoader; KTX2 transcoding is enabled when a renderer is available. The sync script also copies Three.js Basis transcoder files into `basis/` for static hosting and Vite builds.
+
+KTX2 conversion requires the KTX-Software `ktx` command-line tool to be installed and available on PATH. The compression step overwrites the mirrored GLB only after a successful conversion; keep a source backup or version-control checkpoint before running it. Review the resulting models visually because texture compression and model optimization can affect authored materials.
+
+Progressive loading is category-based: the procedural map is available immediately, model categories replace their matching fallbacks only after the full category succeeds, and model requests are throttled to three concurrent loads. This avoids blocking the initial playable scene on every decorative asset.

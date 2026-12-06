@@ -1,6 +1,8 @@
 import { Box3, Group, InstancedMesh, NoColorSpace, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { createSpatialInstanceTiles } from './spatialTiles.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { createSpatialInstanceTiles, spatiallyTileFallbacks } from './spatialTiles.js';
 
 // Selected Quaternius Stylized Nature MegaKit models, distributed as CC0 assets
 // in The Wild Between repository. The original game/code is not imported here.
@@ -8,12 +10,20 @@ export const NATURE_ASSET_BASE =
   'https://cdn.jsdelivr.net/gh/anandin/the-wild-between@main/assets/quaternius-nature/';
 
 const VERSION_TAG = 'outback-haul-v5-20261126';
+const ktx2ByRenderer = new WeakMap();
 const dummy = new Object3D();
 
+function loadUrl(loader, url) {
+  return new Promise((resolve, reject) => loader.load(url, resolve, undefined, reject));
+}
+
 function loadModel(loader, name) {
-  return new Promise((resolve, reject) => {
-    loader.load(`${name}.gltf?v=${VERSION_TAG}`, resolve, undefined, reject);
-  });
+  const localBase = `${import.meta.env.BASE_URL || './'}models/nature/${name}/${name}`;
+  const localGlb = new URL(`${localBase}.glb`, document.baseURI).href;
+  const localGltf = new URL(`${localBase}.gltf`, document.baseURI).href;
+  return loadUrl(loader, localGlb)
+    .catch(() => loadUrl(loader, localGltf))
+    .catch(() => loadUrl(loader, `${NATURE_ASSET_BASE}${name}.gltf?v=${VERSION_TAG}`));
 }
 
 /**
@@ -34,10 +44,22 @@ export async function addInstancedNatureSet({
   category = 'nature',
 }) {
   if (!placements.length || !specs.length) return false;
+  const fallbackRoots = spatiallyTileFallbacks(group, fallbacks, 100);
 
   const loader = new GLTFLoader();
   loader.setCrossOrigin('anonymous');
-  loader.setPath(NATURE_ASSET_BASE);
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  if (group.userData.renderer) {
+    let ktx2 = ktx2ByRenderer.get(group.userData.renderer);
+    if (!ktx2) {
+      ktx2 = new KTX2Loader();
+      ktx2.setTranscoderPath(new URL(`${import.meta.env.BASE_URL || './'}basis/`, document.baseURI).href);
+      ktx2.detectSupport(group.userData.renderer);
+      ktx2ByRenderer.set(group.userData.renderer, ktx2);
+    }
+    loader.setKTX2Loader(ktx2);
+  }
+  // Local mirrored glTFs are preferred; loadModel falls back to the upstream source.
 
   let loaded;
   try {
@@ -105,7 +127,7 @@ export async function addInstancedNatureSet({
 
     if (!assetGroup.children.length) throw new Error(`${category} asset set produced no instanced meshes`);
     group.add(assetGroup);
-    for (const fallback of fallbacks) fallback.visible = false;
+    for (const fallback of fallbackRoots) if (fallback) fallback.visible = false;
     console.info(`[Outback] Loaded ${category} asset set (${assetGroup.children.length} instanced mesh parts).`);
     return true;
   } catch (error) {

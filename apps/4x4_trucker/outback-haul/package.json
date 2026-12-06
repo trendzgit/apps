@@ -9,7 +9,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "build:single": "node scripts/build-single.js",
-    "check:entries": "node scripts/check-entry-sync.js"
+    "check:entries": "node scripts/check-entry-sync.js",
+    "assets:sync": "node scripts/sync-assets.js",
+    "assets:compress": "node scripts/compress-assets.js"
   },
   "dependencies": {
     "cannon-es": "0.20.0",

@@ -182,11 +182,11 @@ export default {
     const nk = (name) => `packs/nature-kit/${name}.glb`;
 
     const treeSpecs = [
-      { id: 'tree-default', file: nk('tree-default'), targetHeight: 7.2, castShadow: true, recolor: green(0.34, 0.64, 0.22), weight: 3 },
-      { id: 'tree-oak', file: nk('tree-oak'), targetHeight: 7.6, castShadow: true, recolor: green(0.26, 0.56, 0.2), weight: 3 },
-      { id: 'tree-fat', file: nk('tree-fat'), targetHeight: 6.2, castShadow: true, recolor: green(0.4, 0.68, 0.26), weight: 2 },
-      { id: 'tree-small', file: nk('tree-small'), targetHeight: 5.6, castShadow: true, recolor: green(0.3, 0.6, 0.24), weight: 2 },
-      { id: 'tree-detailed', file: nk('tree-detailed'), targetHeight: 7.4, castShadow: true, recolor: green(0.28, 0.58, 0.26), weight: 1 },
+      { id: 'tree-default', file: nk('tree-default'), targetHeight: 7.2, castShadow: true, lod: 'tree', lodDistance: 155, recolor: green(0.34, 0.64, 0.22), weight: 3 },
+      { id: 'tree-oak', file: nk('tree-oak'), targetHeight: 7.6, castShadow: true, lod: 'tree', lodDistance: 155, recolor: green(0.26, 0.56, 0.2), weight: 3 },
+      { id: 'tree-fat', file: nk('tree-fat'), targetHeight: 6.2, castShadow: true, lod: 'tree', lodDistance: 155, recolor: green(0.4, 0.68, 0.26), weight: 2 },
+      { id: 'tree-small', file: nk('tree-small'), targetHeight: 5.6, castShadow: true, lod: 'tree', lodDistance: 155, recolor: green(0.3, 0.6, 0.24), weight: 2 },
+      { id: 'tree-detailed', file: nk('tree-detailed'), targetHeight: 7.4, castShadow: true, lod: 'tree', lodDistance: 155, recolor: green(0.28, 0.58, 0.26), weight: 1 },
     ];
     const treePool = treeSpecs.flatMap((t) => Array(t.weight).fill(t.id));
     addInstancedLibrarySet({

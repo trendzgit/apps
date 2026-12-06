@@ -3,6 +3,8 @@ import {
   MeshPhongMaterial, MeshBasicMaterial,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { lambert } from '../util/materials.js';
 
 /** @returns {{group: Group, wheels: Mesh[], cockpit: Group|null, lamp: any, extOn: boolean|undefined}} */
@@ -165,7 +167,9 @@ function buildDetailedCar(def) {
  * Optional: replace the procedural body with ./models/<model>.glb if the file exists.
  * Silently does nothing when it doesn't (404 or parse error).
  */
-export function tryLoadGlb(def, visual) {
+const vehicleKtx2ByRenderer = new WeakMap();
+
+export function tryLoadGlb(def, visual, renderer = null) {
   // A local file wins (fast, works offline, no third-party dependency); `modelUrl` is the remote fallback.
   const sources = ['./models/' + def.model + '.glb'];
   if (def.modelUrl) sources.push(def.modelUrl);
@@ -201,7 +205,19 @@ export function tryLoadGlb(def, visual) {
 
   const attempt = (i) => {
     if (i >= sources.length) return; // nothing found: the procedural body stays
-    new GLTFLoader().load(sources[i], apply, undefined, () => attempt(i + 1));
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    if (renderer) {
+      let ktx2 = vehicleKtx2ByRenderer.get(renderer);
+      if (!ktx2) {
+        ktx2 = new KTX2Loader();
+        ktx2.setTranscoderPath(new URL('./basis/', document.baseURI).href);
+        ktx2.detectSupport(renderer);
+        vehicleKtx2ByRenderer.set(renderer, ktx2);
+      }
+      loader.setKTX2Loader(ktx2);
+    }
+    loader.load(sources[i], apply, undefined, () => attempt(i + 1));
   };
   attempt(0);
 }

@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { makeRng, lerp } from '../util/math.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
+import { spatiallyTileInstancedMesh } from './builders/spatialTiles.js';
 
 /**
  * MAP 2 - Metro City. A 10x10 block grid, fully procedural (no asset files):
@@ -450,10 +451,10 @@ export default {
     const green = (r, g, b) => ({ leafsGreen: [r, g, b], woodBark: [0.4, 0.27, 0.18] });
     const nk = (name) => `packs/nature-kit/${name}.glb`;
     const treeSpecs = [
-      { id: 'tree-small', file: nk('tree-small'), targetHeight: 5.2, castShadow: true, recolor: green(0.3, 0.6, 0.26) },
-      { id: 'tree-default', file: nk('tree-default'), targetHeight: 6.4, castShadow: true, recolor: green(0.34, 0.64, 0.26) },
-      { id: 'tree-oak', file: nk('tree-oak'), targetHeight: 7.0, castShadow: true, recolor: green(0.26, 0.55, 0.24) },
-      { id: 'tree-fat', file: nk('tree-fat'), targetHeight: 5.8, castShadow: true, recolor: green(0.38, 0.66, 0.28) },
+      { id: 'tree-small', file: nk('tree-small'), targetHeight: 5.2, castShadow: true, lod: 'tree', lodDistance: 145, recolor: green(0.3, 0.6, 0.26) },
+      { id: 'tree-default', file: nk('tree-default'), targetHeight: 6.4, castShadow: true, lod: 'tree', lodDistance: 145, recolor: green(0.34, 0.64, 0.26) },
+      { id: 'tree-oak', file: nk('tree-oak'), targetHeight: 7.0, castShadow: true, lod: 'tree', lodDistance: 145, recolor: green(0.26, 0.55, 0.24) },
+      { id: 'tree-fat', file: nk('tree-fat'), targetHeight: 5.8, castShadow: true, lod: 'tree', lodDistance: 145, recolor: green(0.38, 0.66, 0.28) },
     ];
     const pickRng = makeRng(31);
     const streetModels = ['tree-small', 'tree-default'], parkModels = ['tree-default', 'tree-oak', 'tree-fat', 'tree-small'];
@@ -480,8 +481,7 @@ export default {
       colliders.addCircle(l.x, l.z, 0.22);
     });
     poles.castShadow = true;
-    for (const m of [poles, bulbs, glows]) m.frustumCulled = false;
-    group.add(poles, bulbs, glows);
+    for (const m of [poles, bulbs, glows]) spatiallyTileInstancedMesh(group, m, 100, m.name || 'city-lights');
 
     return {
       /** windows and street lamps come on at night */

@@ -1,4 +1,4 @@
-import { Color, InstancedMesh, Matrix4 } from 'three';
+import { Color, Group, InstancedMesh, Matrix4 } from 'three';
 
 /** Split one instanced batch into spatially bounded X/Z tiles for frustum culling. */
 export function createSpatialInstanceTiles(source, tileSize = 100, name = 'scenery') {
@@ -20,6 +20,7 @@ export function createSpatialInstanceTiles(source, tileSize = 100, name = 'scene
   for (const [key, indices] of buckets) {
     const tile = new InstancedMesh(source.geometry, source.material, indices.length);
     tile.name = `${name}-tile-${key}`;
+    tile.userData.spatialTileKey = key;
     tile.castShadow = source.castShadow;
     tile.receiveShadow = source.receiveShadow;
     tile.renderOrder = source.renderOrder;
@@ -36,6 +37,7 @@ export function createSpatialInstanceTiles(source, tileSize = 100, name = 'scene
     tile.instanceMatrix.needsUpdate = true;
     if (tile.instanceColor) tile.instanceColor.needsUpdate = true;
     tile.computeBoundingSphere();
+    tile.userData.spatialTileCenter = tile.boundingSphere?.center?.clone?.() || null;
     result.push(tile);
   }
   return result;
@@ -47,4 +49,20 @@ export function spatiallyTileInstancedMesh(parent, source, tileSize = 100, name 
   for (const tile of tiles) parent.add(tile);
   parent.remove(source);
   return tiles;
+}
+
+/** Replace map-owned fallback InstancedMeshes with the same tile-bounded layout.
+ * Returns roots that can be hidden atomically after the matching streamed asset loads. */
+export function spatiallyTileFallbacks(parent, sources, tileSize = 100) {
+  return (sources || []).map((source) => {
+    if (!source?.isInstancedMesh || !source.count || !source.parent) return source;
+    const tiles = createSpatialInstanceTiles(source, tileSize, `${source.name || 'fallback'}-fallback`);
+    if (!tiles.length) return source;
+    const root = new Group();
+    root.name = `${source.name || 'fallback'}-spatial-fallback`;
+    for (const tile of tiles) root.add(tile);
+    parent.remove(source);
+    parent.add(root);
+    return root;
+  });
 }

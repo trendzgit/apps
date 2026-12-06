@@ -518,8 +518,8 @@ export default {
     // Kenney's foliage is minty teal, which fights the red desert, so it is recoloured to a dry olive / sage
     // (close to the procedural canopy above). Trunks keep their own brown. Set recolor to null to see the originals.
     const treeAssetSpecs = [
-      { id: 'tree-thin', file: 'packs/nature-kit/tree-thin.glb', targetHeight: 8.4, scaleX: 0.66, scaleY: 1.12, scaleZ: 0.66, castShadow: true, recolor: { leafsGreen: [0.46, 0.54, 0.30] } },
-      { id: 'tree-tall', file: 'packs/nature-kit/tree-tall.glb', targetHeight: 8.9, scaleX: 0.72, scaleY: 1.08, scaleZ: 0.72, castShadow: true, recolor: { leafsGreen: [0.40, 0.50, 0.30] } },
+      { id: 'tree-thin', file: 'packs/nature-kit/tree-thin.glb', targetHeight: 8.4, scaleX: 0.66, scaleY: 1.12, scaleZ: 0.66, castShadow: true, lod: 'tree', lodDistance: 185, recolor: { leafsGreen: [0.46, 0.54, 0.30] } },
+      { id: 'tree-tall', file: 'packs/nature-kit/tree-tall.glb', targetHeight: 8.9, scaleX: 0.72, scaleY: 1.08, scaleZ: 0.72, castShadow: true, lod: 'tree', lodDistance: 185, recolor: { leafsGreen: [0.40, 0.50, 0.30] } },
     ];
     const treeBuckets = new Map(treeAssetSpecs.map((spec) => [spec.id, []]));
     for (let i = 0; i < treePlacements.length; i++) {
