@@ -175,8 +175,8 @@
     .app-dock {
       display: flex;
       flex-direction: column;
-      align-items: center;
-      gap: 11px;
+      align-items: stretch;
+      gap: 10px;
       margin-top: clamp(44px, 11vh, 104px);
       padding: 10px;
       border: 1px solid var(--edge);
@@ -188,20 +188,35 @@
     }
 
     .app-link {
-      display: grid;
-      place-items: center;
-      width: 54px;
-      height: 54px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 52px;
+      padding: 0 16px 0 13px;
       border: 1px solid rgba(255, 255, 255, .26);
       border-radius: 17px;
       color: inherit;
       text-decoration: none;
-      font-size: 27px;
       line-height: 1;
       background: rgba(244, 251, 255, .25);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, .34);
       transition: transform .2s ease, background .2s ease, box-shadow .2s ease;
       -webkit-tap-highlight-color: transparent;
+    }
+
+    .app-icon {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      font-size: 24px;
+      flex: 0 0 auto;
+    }
+
+    .app-title {
+      font-size: 14px;
+      font-weight: 550;
+      letter-spacing: -.01em;
+      white-space: nowrap;
     }
 
     .app-link:hover {
@@ -220,7 +235,9 @@
       .topbar { min-height: 86px; gap: 18px; }
       .orbit-brand { width: 78px; }
       .app-dock { margin-top: 52px; gap: 9px; padding: 8px; }
-      .app-link { width: 49px; height: 49px; font-size: 24px; border-radius: 15px; }
+      .app-link { height: 48px; padding: 0 14px 0 11px; border-radius: 15px; }
+      .app-icon { font-size: 22px; }
+      .app-title { font-size: 13px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -256,11 +273,26 @@
     </header>
 
     <nav class="app-dock" aria-label="Apps">
-      <a class="app-link" href="/apps/nse/" aria-label="NSE" title="NSE">🏦</a>
-      <a class="app-link" href="/apps/snooker/" aria-label="Snooker" title="Snooker">🎱</a>
-      <a class="app-link" href="/apps/4x4_trucker/" aria-label="4x4 Trucker" title="4x4 Trucker">🚙</a><span>4x4 Trucker</span>
-      <a class="app-link" href="/apps/grocery/" aria-label="Grocery Comparator" title="Grocery Comparator">🛒</a>
-      <a class="app-link" href="/apps/promptforge/" aria-label="PromptForge" title="PromptForge">🤖</a>
+      <a class="app-link" href="/apps/nse/">
+        <span class="app-icon" aria-hidden="true">🏦</span>
+        <span class="app-title">NSE</span>
+      </a>
+      <a class="app-link" href="/apps/snooker/">
+        <span class="app-icon" aria-hidden="true">🎱</span>
+        <span class="app-title">Snooker</span>
+      </a>
+      <a class="app-link" href="/apps/4x4_trucker/">
+        <span class="app-icon" aria-hidden="true">🚙</span>
+        <span class="app-title">4x4 Trucker</span>
+      </a>
+      <a class="app-link" href="/apps/grocery/">
+        <span class="app-icon" aria-hidden="true">🛒</span>
+        <span class="app-title">Grocery Comparator</span>
+      </a>
+      <a class="app-link" href="/apps/promptforge/">
+        <span class="app-icon" aria-hidden="true">🤖</span>
+        <span class="app-title">PromptForge</span>
+      </a>
     </nav>
   </main>
 
