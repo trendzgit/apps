@@ -5,6 +5,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { getOptimizedAssetUrl, loadGltfWithFallback } from '../util/modelAssetLoader.js';
 import { lambert } from '../util/materials.js';
 
 /** @returns {{group: Group, wheels: Mesh[], cockpit: Group|null, lamp: any, extOn: boolean|undefined}} */
@@ -164,15 +165,15 @@ function buildDetailedCar(def) {
 }
 
 /**
- * Optional: replace the procedural body with ./models/<model>.glb if the file exists.
- * Silently does nothing when it doesn't (404 or parse error).
+ * Optional: replace the procedural body with a locally optimized, locally mirrored,
+ * or upstream GLB. The procedural body remains visible until the replacement parses.
  */
 const vehicleKtx2ByRenderer = new WeakMap();
 
 export function tryLoadGlb(def, visual, renderer = null) {
-  // A local file wins (fast, works offline, no third-party dependency); `modelUrl` is the remote fallback.
-  const sources = ['./models/' + def.model + '.glb'];
-  if (def.modelUrl) sources.push(def.modelUrl);
+  // Keep procedural geometry visible until a complete local/remote GLB has
+  // parsed successfully. This makes vehicle upgrades progressive and resilient.
+  const localUrl = new URL(`models/${def.model}.glb`, document.baseURI).href;
 
   const apply = (gltf) => {
     const model = gltf.scene;
@@ -184,8 +185,6 @@ export function tryLoadGlb(def, visual, renderer = null) {
     const wheelNodes = ['wheel_rr', 'wheel_fr', 'wheel_rl', 'wheel_fl'].map((n) => model.getObjectByName(n));
     const hasWheels = wheelNodes.every(Boolean);
 
-    // The Kenney GLBs are complete vehicle models (including their own wheels),
-    // so hide all procedural body/wheel meshes but preserve the independent cockpit.
     const keep = new Set();
     visual.cockpit?.traverse((o) => keep.add(o));
     visual.group.traverse((o) => {
@@ -203,21 +202,29 @@ export function tryLoadGlb(def, visual, renderer = null) {
     }
   };
 
-  const attempt = (i) => {
-    if (i >= sources.length) return; // nothing found: the procedural body stays
+  const load = async () => {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
     if (renderer) {
       let ktx2 = vehicleKtx2ByRenderer.get(renderer);
       if (!ktx2) {
         ktx2 = new KTX2Loader();
-        ktx2.setTranscoderPath(new URL('./basis/', document.baseURI).href);
+        ktx2.setTranscoderPath(new URL('basis/', document.baseURI).href);
         ktx2.detectSupport(renderer);
         vehicleKtx2ByRenderer.set(renderer, ktx2);
       }
       loader.setKTX2Loader(ktx2);
     }
-    loader.load(sources[i], apply, undefined, () => attempt(i + 1));
+
+    const optimized = await getOptimizedAssetUrl(`vehicles/${def.model}.glb`);
+    const sources = [optimized, localUrl, def.modelUrl].filter(Boolean);
+    try {
+      const gltf = await loadGltfWithFallback(loader, sources);
+      if (visual.group.parent) apply(gltf);
+    } catch {
+      // Optional vehicle models never block the game; procedural mesh remains active.
+    }
   };
-  attempt(0);
+  void load();
 }
+

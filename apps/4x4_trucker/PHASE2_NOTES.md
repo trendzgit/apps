@@ -23,3 +23,9 @@
 5. Test once with network throttling or remote asset requests blocked to verify procedural fallbacks remain visible.
 
 The phase is intentionally labelled 2A: spatial culling is implemented, but the broader Phase 2 checklist is not complete until LOD, loading strategy and compression are separately addressed and measured.
+
+## Current consolidated Phase 2 status (6 December 2026)
+
+The latest source package also includes the 400 m scenery tile compromise, tiled procedural fallback batches, City placeholder-tree culling, and the shared three-request model queue. Tree near/far impostor switching remains disabled after the invisible-collision regression. Use `outback-haul/PHASE2_CHANGELOG.md` as the current summary; the earlier sections above are historical snapshots of the 2A and 2B iterations.
+
+The asset pipeline scripts are now included, but this ZIP does not contain the 47 referenced third-party model files or their external glTF sidecars. Run `npm run assets:sync`, `npm run assets:verify`, `npm run assets:compress`, and `npm run assets:verify` from `outback-haul/` with network access to prepare them. The source package itself is not evidence that those binary preparation steps have run.

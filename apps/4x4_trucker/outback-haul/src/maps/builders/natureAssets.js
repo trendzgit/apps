@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { createSpatialInstanceTiles, spatiallyTileFallbacks, DEFAULT_SCENERY_TILE_SIZE } from './spatialTiles.js';
+import { getOptimizedAssetUrl, loadGltfWithFallback } from '../../util/modelAssetLoader.js';
 
 // Selected Quaternius Stylized Nature MegaKit models, distributed as CC0 assets
 // in The Wild Between repository. The original game/code is not imported here.
@@ -13,17 +14,15 @@ const VERSION_TAG = 'outback-haul-v5-20261126';
 const ktx2ByRenderer = new WeakMap();
 const dummy = new Object3D();
 
-function loadUrl(loader, url) {
-  return new Promise((resolve, reject) => loader.load(url, resolve, undefined, reject));
-}
-
-function loadModel(loader, name) {
+async function loadModel(loader, name) {
   const localBase = new URL(`models/nature/${name}/${name}`, document.baseURI).href;
-  const localGlb = `${localBase}.glb`;
-  const localGltf = `${localBase}.gltf`;
-  return loadUrl(loader, localGlb)
-    .catch(() => loadUrl(loader, localGltf))
-    .catch(() => loadUrl(loader, `${NATURE_ASSET_BASE}${name}.gltf?v=${VERSION_TAG}`));
+  const optimized = await getOptimizedAssetUrl(`nature/${name}/${name}.gltf`);
+  return loadGltfWithFallback(loader, [
+    optimized,
+    `${localBase}.glb`,
+    `${localBase}.gltf`,
+    `${NATURE_ASSET_BASE}${name}.gltf?v=${VERSION_TAG}`,
+  ]);
 }
 
 /**

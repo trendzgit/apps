@@ -15,7 +15,8 @@ single-file build into a readable, multi-map project.
 ## Two ways to run it
 
 * **Static, no build (Cloudflare Pages etc.):** serve the folder that contains `index.html` + `outback-haul/`. The entry page loads
-  Three.js and cannon-es from jsDelivr through an import map, so it needs internet.
+  Three.js and cannon-es from jsDelivr through an import map, so the engine modules need internet unless separately self-hosted.
+  Model assets can be mirrored locally with `npm run assets:sync`; optimized Meshopt/KTX2 copies are preferred when present.
 * **Vite (dev server / bundled build):** from `outback-haul/`, the commands below. Works offline and can produce a single file.
 
 The HUD markup exists in both entry pages (`../index.html` and `index.html`). `npm run check:entries` fails if they drift apart.
@@ -28,6 +29,9 @@ npm run dev            # http://localhost:5173
 npm run build          # dist/         (multi-file, supports public/models/*.glb)
 npm run build:single   # dist-single/  (ONE index.html, like the original)
 npm run check:entries  # the two entry pages must have the same HUD markup
+npm run assets:sync    # mirror only the models referenced by this project
+npm run assets:verify # check static + Vite model mirrors and decoder files
+npm run assets:compress # create optional Meshopt + KTX2 optimized copies
 ```
 
 Performance checks: open `?bench=1` for the fixed Outback benchmark HUD (Dusty Creek ↔ Red Rock), or `?stats=1` for metrics only. Run the route once to warm up, then repeat it for 60–90 seconds; use **Copy benchmark results** and send the JSON from each phone. Keep browser, quality (`?q=low` / default), camera and route identical. The HUD reports FPS, 5-second average/low, draw calls, triangles, Three.js geometry/texture counts, and an approximate texture-memory estimate (not exact GPU allocation).
@@ -105,8 +109,8 @@ Added by the project owner; merged here.
 * **Solid world:** parked cars block the driven car and AI cars stop for them; on foot you can't walk through buildings, cars or people.
   Walking into pedestrians nudges them aside (no fine, no knock-down); sprinting at them makes them sidestep.
 * **Vehicle models:** the four garage vehicles and street cars can load Kenney Car Kit GLBs. A local file is tried first
-  (`public/models/<name>.glb` when built with Vite; `outback-haul/models/<name>.glb` for the static entry), then the remote
-  `modelUrl` in `vehicleDefs.js`. If neither loads, the procedural body is kept. See `ASSET_SOURCES.md`.
+  (`models/<name>.glb` in the static Pages folder and `public/models/<name>.glb` before a Vite build), then the remote
+  `modelUrl` in `vehicleDefs.js`. When optimized assets are present, those are attempted first. If no model loads, the procedural body is kept. See `ASSET_SOURCES.md`.
 
 ## Traffic
 
@@ -253,28 +257,46 @@ The Outback tree mix now uses only the slim/tall CC0 Kenney nature models, scale
   * **Green Valley:** five Kenney tree varieties (the old icosphere trees remain as the fallback), 170 bushes, wild flowers along the road verges.
   * **Metro City:** Kenney trees in the parks and the edge ring, plus about 400 new street trees on the kerbs, halfway between the lamps so
     they never touch lamps, signals or the pedestrians' sidewalk lane. Each is solid.
-* **Performance (triangles per frame at `?q=low`, measured with the real models; software GL, so triangle counts rather than frame rates):**
-  Outback **211k** (was 415k: shrubs 135k -> 10k, grass 115k -> 37k), Green Valley **168k** (was 169k), Metro City **166k** (was 127k).
-  Draw calls stay between 67 and 129. Scenery meshes are still not frustum-culled (`frustumCulled = false`), so everything is drawn every
-  frame whichever way you look; splitting instances into ~100 m tiles would let the camera cull them.
+* **Historical pre-Phase-2 performance snapshot** (triangles per frame at `?q=low`, measured with real models under software GL): Outback **211k** (was 415k: shrubs 135k → 10k, grass 115k → 37k), Green Valley **168k** (was 169k), Metro City **166k** (was 127k). The earlier 67–129 draw-call range predates the later spatial tile work; it is not the current benchmark. Phase 2's current culling setup is documented below.
 * **Tried and dropped:** corn in Green Valley's crop fields. Spread over the map it reads as stray sticks, and filling a field densely
   costs ~100k triangles. Crop rows would need a ground texture or a much cheaper model.
 
-## Phase 2 performance foundation
+## Phase 2 — performance and asset foundation
 
-The current renderer uses 100 m spatial tiles for instanced scenery. Tree GLBs in Outback, City, and Green Valley have distance-based LOD: nearby tiles use the authored model; distant tiles switch to a low-poly trunk/canopy impostor. The switch uses hysteresis to avoid flicker. Repeated model downloads are limited to three concurrent loads, and model categories load independently while procedural scenery remains visible as a fallback.
+### Runtime work
 
-### Self-host and compress scenery assets
+- Three.js r187 with `WebGLRenderer` remains the rendering baseline.
+- Instanced scenery and procedural fallback batches are spatially tiled with a 400 m default. This is the current measured balance between draw-call overhead and how much scenery is submitted.
+- City placeholder trees are split into conservative spatial batches. Instance transforms, tree collision placement, and shadow flags are retained.
+- Tree impostor/near-far LOD is deliberately disabled. The earlier experiment caused trees to disappear while their collision remained, so the current build keeps the detailed tree representation instead of risking invisible obstacles.
+- Repeated model requests share one queue capped at three concurrent loads. The procedural scene appears first; successful model categories replace their matching fallbacks asynchronously. A failed model category does not block the map.
+- The 6 December 2026 Outback benchmark supplied by the project owner measured 60 average FPS, 58.8 lowest 5-second sample, 140 draw calls, and 134,738 triangles at 1666×978 / DPR 1.5. This is a user-measured candidate result, not an independently reproduced test and not attributed to any one code change.
+
+### Self-host and optimize model assets
+
+The uploaded project contains the source code and preparation scripts, **not the third-party model binaries**. From `outback-haul/`, run:
 
 ```bash
 npm install
-npm run assets:sync       # mirrors referenced Kenney GLBs + Quaternius glTF dependencies
-npm run assets:compress   # Meshopt geometry + KTX2 texture compression
-npm run build
+npm run assets:sync
+npm run assets:verify
+npm run assets:compress
+npm run assets:verify
 ```
 
-`assets:sync` mirrors to both `../models/` (static Pages entry) and `public/models/` (Vite build). Runtime loading prefers the local mirror and falls back to the upstream CDN if a local asset is absent. Meshopt decoding is enabled in GLTFLoader; KTX2 transcoding is enabled when a renderer is available. The sync script also copies Three.js Basis transcoder files into `basis/` for static hosting and Vite builds.
+`assets:sync` scans the current source references and mirrors the selected Kenney GLBs, Quaternius glTF models and sidecar files, plus optional vehicle models. It writes the runtime files to both deployment layouts:
 
-KTX2 conversion requires the KTX-Software `ktx` command-line tool to be installed and available on PATH. The compression step overwrites the mirrored GLB only after a successful conversion; keep a source backup or version-control checkpoint before running it. Review the resulting models visually because texture compression and model optimization can affect authored materials.
+- Static Cloudflare Pages: `outback-haul/models/`, `outback-haul/models-optimized/`, and `outback-haul/basis/`.
+- Vite build: `outback-haul/public/models/`, `outback-haul/public/models-optimized/`, and `outback-haul/public/basis/`.
 
-Progressive loading is category-based: the procedural map is available immediately, model categories replace their matching fallbacks only after the full category succeeds, and model requests are throttled to three concurrent loads. This avoids blocking the initial playable scene on every decorative asset.
+Runtime lookup order is optimized local model → raw local model → upstream URL. Procedural scenery and procedural vehicle models remain the fallback when optional model downloads fail. The generated `models/asset-manifest.json` maps raw model keys to optimized copies.
+
+`assets:compress` uses `@gltf-transform/cli` 4.5.1 with Meshopt geometry compression and KTX2/Basis texture compression. It writes **separate** optimized copies; raw originals are not overwritten. Scenery textures are capped at 1024 px and vehicle textures at 2048 px. It disables geometry simplification and automatic instancing/palette conversion. For vehicle GLBs it also preserves the scene hierarchy and mesh boundaries because runtime code looks up named wheel nodes. For static scenery, compatible same-material meshes may be joined to reduce render submissions. Keep an eye on model appearance after compression; lossy texture compression can still affect visual quality.
+
+The first sync/compression run needs network access to the model sources and the npm package registry. The compression CLI uses its Node/Sharp dependencies; a separate KTX-Software command-line installation is not part of this workflow. To regenerate optimized copies after updating source assets, run `npm run assets:compress -- --force`.
+
+For the native static Pages deployment, publish the complete `4x4_trucker/` folder so the root `index.html` and its `outback-haul/` folder remain together. Do not publish `node_modules/`. Alternatively, run `npm run build` and publish `outback-haul/dist/` as a separate Vite deployment.
+
+### Validation boundary
+
+`npm run validate:phase2` checks JavaScript syntax, entry-page parity and the discovered asset inventory without downloading third-party files. The project ZIP has no downloaded model binaries, so `assets:sync`, KTX2 compression, and binary asset verification still need to be run with network access. The package has not passed a Vite production build or live browser checks in this environment; desktop/iPhone and all-three-map visual validation remain deployment checks.

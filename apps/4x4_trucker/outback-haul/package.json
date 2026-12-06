@@ -10,8 +10,13 @@
     "preview": "vite preview",
     "build:single": "node scripts/build-single.js",
     "check:entries": "node scripts/check-entry-sync.js",
+    "validate:phase2": "node scripts/validate-phase2.js",
     "assets:sync": "node scripts/sync-assets.js",
-    "assets:compress": "node scripts/compress-assets.js"
+    "assets:compress": "node scripts/compress-assets.js",
+    "assets:verify": "node scripts/verify-assets.js",
+    "assets:prepare": "npm run assets:sync && npm run assets:verify",
+    "assets:release": "npm run assets:sync && npm run assets:compress && npm run assets:verify",
+    "build:release": "npm run assets:verify && npm run build"
   },
   "dependencies": {
     "cannon-es": "0.20.0",

@@ -3,49 +3,22 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { createSpatialInstanceTiles, spatiallyTileFallbacks, DEFAULT_SCENERY_TILE_SIZE } from './spatialTiles.js';
+import { getOptimizedAssetUrl, loadGltfWithFallback } from '../../util/modelAssetLoader.js';
 
 // Kenney's 1,883-model CC0 library, mirrored as self-contained GLB files.
 // GLB keeps each model's materials/textures embedded and works with the project's current Three.js GLTFLoader.
 export const KENNEY_LIBRARY_BASE = 'https://cdn.jsdelivr.net/gh/Hidencod/tge-assets@main/';
 const ASSET_BASE = new URL('models/', document.baseURI).href;
-let activeLoads = 0;
-const loadQueue = [];
-const MAX_PARALLEL_MODEL_LOADS = 3;
 const ktx2ByRenderer = new WeakMap();
-function withLoadSlot(task) {
-  return new Promise((resolve, reject) => {
-    const run = () => {
-      activeLoads++;
-      Promise.resolve().then(task).then(resolve, reject).finally(() => {
-        activeLoads--;
-        loadQueue.shift()?.();
-      });
-    };
-    if (activeLoads < MAX_PARALLEL_MODEL_LOADS) run();
-    else loadQueue.push(run);
-  });
-}
 const dummy = new Object3D();
 const sizeVector = new Vector3();
 
-function loadUrl(loader, url) {
-  return new Promise((resolve, reject) => loader.load(url, resolve, undefined, reject));
-}
-
-function loadAsset(loader, file) {
-  return withLoadSlot(async () => {
-    // Prefer the project-owned copy. If it has not been synced yet, retain the
-    // original CDN as a resilient fallback while the project migrates assets.
-    const localUrl = new URL(`${ASSET_BASE}${file}`, document.baseURI).href;
-    try { return await loadUrl(loader, localUrl); }
-    catch (localError) {
-      try { return await loadUrl(loader, `${KENNEY_LIBRARY_BASE}${file}`); }
-      catch (remoteError) {
-        remoteError.message = `${file}: local and remote model loads failed (${localError.message}; ${remoteError.message})`;
-        throw remoteError;
-      }
-    }
-  });
+async function loadAsset(loader, file) {
+  // Optimized KTX2/Meshopt variants are preferred when the asset pipeline has
+  // produced them. Original local GLBs and the CDN remain safe fallbacks.
+  const optimized = await getOptimizedAssetUrl(file);
+  const localUrl = new URL(`${ASSET_BASE}${file}`, document.baseURI).href;
+  return loadGltfWithFallback(loader, [optimized, localUrl, `${KENNEY_LIBRARY_BASE}${file}`]);
 }
 
 /** Build low-cost, tile-aware distant tree impostors. The detailed GLB stays nearby;
