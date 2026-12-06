@@ -1,5 +1,6 @@
 import { Box3, Group, InstancedMesh, NoColorSpace, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSpatialInstanceTiles } from './spatialTiles.js';
 
 // Selected Quaternius Stylized Nature MegaKit models, distributed as CC0 assets
 // in The Wild Between repository. The original game/code is not imported here.
@@ -96,8 +97,8 @@ export async function addInstancedNatureSet({
         instances.instanceMatrix.needsUpdate = true;
         instances.castShadow = !low && spec.castShadow !== false;
         instances.receiveShadow = !low && spec.receiveShadow !== false;
-        instances.frustumCulled = false;
-        assetGroup.add(instances);
+        instances.frustumCulled = true;
+        for (const tile of createSpatialInstanceTiles(instances, 100, instances.name)) assetGroup.add(tile);
         prepared.push(geometry);
       }
     }

@@ -57,3 +57,7 @@ The Outback map removes Kenney's broad `tree-default`, `tree-detailed` and `tree
 ## Phase 0 benchmark
 
 Open `/apps/4x4_trucker/?bench=1` (or `?stats=1` for metrics only). Benchmark route is the Outback main road from Dusty Creek (spawn near x=0, z=-12) to Red Rock (x=260, z=180), then back. Warm up with one run, then drive the same route for 60–90 seconds and copy the HUD results on each test phone. Keep quality, camera, browser and route consistent.
+
+## Phase 2A — spatial scenery culling
+
+The selected remote GLB scenery categories are now split into 100 m X/Z instance tiles. Each tile has its own computed instance bounds and uses Three.js frustum culling, so scenery batches outside the camera frustum can be skipped instead of submitting one whole-map instanced batch. Procedural fallback meshes remain intact and retain their existing visibility toggle, so failed remote asset requests do not create duplicate fallback scenery. This is a first performance-foundation step; camera-distance LOD, progressive map streaming, local asset hosting and geometry/texture compression remain separate follow-up tasks and are not claimed as complete.

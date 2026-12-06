@@ -502,10 +502,12 @@ export default {
     }
 
     for (const m of [trunks, branches, canopy, rocks, shrubs, grassBladesA, grassBladesB]) {
-      m.frustumCulled = false;
       m.castShadow = m === trunks || m === branches || m === canopy || m === rocks;
       m.receiveShadow = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      // Keep procedural fallbacks as a single batch: their visibility is toggled
+      // atomically when the matching remote asset category finishes loading.
+      m.frustumCulled = false;
       group.add(m);
     }
 

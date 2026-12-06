@@ -1,5 +1,6 @@
 import { Box3, Group, InstancedMesh, Object3D, Vector3, SRGBColorSpace } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createSpatialInstanceTiles } from './spatialTiles.js';
 
 // Kenney's 1,883-model CC0 library, mirrored as self-contained GLB files.
 // GLB keeps each model's materials/textures embedded and works with the project's current Three.js GLTFLoader.
@@ -117,8 +118,8 @@ export async function addInstancedLibrarySet({
         instances.instanceMatrix.needsUpdate = true;
         instances.castShadow = !low && spec.castShadow !== false;
         instances.receiveShadow = !low && spec.receiveShadow !== false;
-        instances.frustumCulled = false;
-        assetGroup.add(instances);
+        instances.frustumCulled = true;
+        for (const tile of createSpatialInstanceTiles(instances, 100, instances.name)) assetGroup.add(tile);
         prepared.push(geometry);
       }
     }
