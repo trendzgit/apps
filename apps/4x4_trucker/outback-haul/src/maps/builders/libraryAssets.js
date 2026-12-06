@@ -2,7 +2,7 @@ import { Box3, Color, ConeGeometry, CylinderGeometry, Group, InstancedMesh, Mesh
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { createSpatialInstanceTiles, spatiallyTileFallbacks } from './spatialTiles.js';
+import { createSpatialInstanceTiles, spatiallyTileFallbacks, DEFAULT_SCENERY_TILE_SIZE } from './spatialTiles.js';
 
 // Kenney's 1,883-model CC0 library, mirrored as self-contained GLB files.
 // GLB keeps each model's materials/textures embedded and works with the project's current Three.js GLTFLoader.
@@ -137,7 +137,7 @@ export async function addInstancedLibrarySet({
 
   const usedSpecs = specs.filter((spec) => placements.some((p) => p.model === spec.id));
   if (!usedSpecs.length) return false;
-  const fallbackRoots = spatiallyTileFallbacks(group, fallback, 100);
+  const fallbackRoots = spatiallyTileFallbacks(group, fallback, DEFAULT_SCENERY_TILE_SIZE);
 
   const loader = new GLTFLoader();
   loader.setCrossOrigin('anonymous');
@@ -166,7 +166,6 @@ export async function addInstancedLibrarySet({
   const assetGroup = new Group();
   assetGroup.name = `${tag}-${category}`;
   const prepared = [];
-  const lodControllers = [];
   const footprints = new Map();
 
   try {
@@ -233,21 +232,17 @@ export async function addInstancedLibrarySet({
         modelInstances.push(instances);
         prepared.push(geometry);
       }
-      if (spec.lod === 'tree') {
-        lodControllers.push(addTreeLod({ assetGroup, sources: modelInstances, placements: modelPlacements, spec, heightAt, tag: `${spec.id}-lod` }));
-      } else {
-        for (const instances of modelInstances) {
-          for (const tile of createSpatialInstanceTiles(instances, 100, instances.name)) assetGroup.add(tile);
-        }
+      // Keep detailed tree meshes visible at every distance for now. The previous
+      // near/far impostor transition could hide the detailed mesh while leaving its
+      // gameplay collider active, producing invisible obstacles. Spatial tiles still
+      // cull whole regions safely; a replacement LOD will be added after validation.
+      for (const instances of modelInstances) {
+        for (const tile of createSpatialInstanceTiles(instances, DEFAULT_SCENERY_TILE_SIZE, instances.name)) assetGroup.add(tile);
       }
     }
 
     if (!assetGroup.children.length) throw new Error(`${category} produced no instanced meshes`);
     group.add(assetGroup);
-    if (lodControllers.length) {
-      group.userData.lodControllers ||= [];
-      group.userData.lodControllers.push(...lodControllers);
-    }
     for (const root of fallbackRoots) if (root) root.visible = false;
     if (typeof onLoaded === 'function') {
       // footprint(placement) -> {hw, hd}: half-extents of the placed, rotated model's bounding box

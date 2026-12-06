@@ -1,7 +1,10 @@
 import { Color, Group, InstancedMesh, Matrix4 } from 'three';
 
+// Larger tiles reduce per-tile draw-call overhead while retaining useful frustum culling.
+export const DEFAULT_SCENERY_TILE_SIZE = 200;
+
 /** Split one instanced batch into spatially bounded X/Z tiles for frustum culling. */
-export function createSpatialInstanceTiles(source, tileSize = 100, name = 'scenery') {
+export function createSpatialInstanceTiles(source, tileSize = DEFAULT_SCENERY_TILE_SIZE, name = 'scenery') {
   if (!source?.isInstancedMesh || !source.count) return [];
 
   const buckets = new Map();
@@ -37,13 +40,15 @@ export function createSpatialInstanceTiles(source, tileSize = 100, name = 'scene
     tile.instanceMatrix.needsUpdate = true;
     if (tile.instanceColor) tile.instanceColor.needsUpdate = true;
     tile.computeBoundingSphere();
+    // Give tall/wide models a little conservative margin so they do not pop at tile/frustum edges.
+    if (tile.boundingSphere) tile.boundingSphere.radius += Math.max(6, tileSize * 0.04);
     tile.userData.spatialTileCenter = tile.boundingSphere?.center?.clone?.() || null;
     result.push(tile);
   }
   return result;
 }
 
-export function spatiallyTileInstancedMesh(parent, source, tileSize = 100, name = source.name || 'scenery') {
+export function spatiallyTileInstancedMesh(parent, source, tileSize = DEFAULT_SCENERY_TILE_SIZE, name = source.name || 'scenery') {
   const tiles = createSpatialInstanceTiles(source, tileSize, name);
   if (!tiles.length) return tiles;
   for (const tile of tiles) parent.add(tile);
@@ -53,7 +58,7 @@ export function spatiallyTileInstancedMesh(parent, source, tileSize = 100, name 
 
 /** Replace map-owned fallback InstancedMeshes with the same tile-bounded layout.
  * Returns roots that can be hidden atomically after the matching streamed asset loads. */
-export function spatiallyTileFallbacks(parent, sources, tileSize = 100) {
+export function spatiallyTileFallbacks(parent, sources, tileSize = DEFAULT_SCENERY_TILE_SIZE) {
   return (sources || []).map((source) => {
     if (!source?.isInstancedMesh || !source.count || !source.parent) return source;
     const tiles = createSpatialInstanceTiles(source, tileSize, `${source.name || 'fallback'}-fallback`);

@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { makeRng, lerp } from '../util/math.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
-import { spatiallyTileInstancedMesh } from './builders/spatialTiles.js';
+import { spatiallyTileInstancedMesh, DEFAULT_SCENERY_TILE_SIZE } from './builders/spatialTiles.js';
 
 /**
  * MAP 2 - Metro City. A 10x10 block grid, fully procedural (no asset files):
@@ -481,7 +481,7 @@ export default {
       colliders.addCircle(l.x, l.z, 0.22);
     });
     poles.castShadow = true;
-    for (const m of [poles, bulbs, glows]) spatiallyTileInstancedMesh(group, m, 100, m.name || 'city-lights');
+    for (const m of [poles, bulbs, glows]) spatiallyTileInstancedMesh(group, m, DEFAULT_SCENERY_TILE_SIZE, m.name || 'city-lights');
 
     return {
       /** windows and street lamps come on at night */
