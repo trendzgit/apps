@@ -91,6 +91,7 @@ export class Input {
     bind('mu', actions.toggleMute);
     bind('maps-btn', actions.openMaps);
     bind('interact', actions.interact);
+    bind('low-range', actions.toggleLowRange);
 
     this.actions.clear();
     const add = (code, key, fn) => {
@@ -101,6 +102,7 @@ export class Input {
     add('KeyR', 'r', actions.goHome);
     add('KeyC', 'c', actions.cycleCamera);
     add('KeyM', 'm', actions.toggleMute);
+    add('KeyL', 'l', actions.toggleLowRange);
     add('Escape', 'escape', actions.openMaps);
     add('KeyE', 'e', actions.interact);
   }

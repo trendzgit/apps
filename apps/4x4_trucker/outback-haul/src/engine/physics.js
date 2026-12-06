@@ -8,11 +8,13 @@ export class PhysicsWorld {
   constructor() {
     this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
     this.ground = null;
+    this.mapBodies = [];
     this.heightAt = () => 0;
   }
 
   /** Build a heightfield body from a map's height function (square, centred on the origin). */
   setTerrain(heightAt, size = 1000, divisions = 200) {
+    this.clearMapBodies();
     this.clearTerrain();
     this.heightAt = heightAt;
     const step = size / divisions;
@@ -32,6 +34,18 @@ export class PhysicsWorld {
   clearTerrain() {
     if (this.ground) this.world.removeBody(this.ground);
     this.ground = null;
+  }
+
+  /** Add a static body owned by the current map (e.g. physical river boulders). */
+  addMapBody(body) {
+    this.world.addBody(body);
+    this.mapBodies.push(body);
+    return body;
+  }
+
+  clearMapBodies() {
+    for (const body of this.mapBodies) this.world.removeBody(body);
+    this.mapBodies.length = 0;
   }
 
   step(dt) {

@@ -123,18 +123,18 @@ export default {
     duskHorizon: [0.96, 0.62, 0.4],
   },
   surfaces: [
-    { name: 'Gravel', grip: 1, drag: 1, shake: 0.012, dust: 0xc8b898, tireFreq: 1000, tireGain: 1 },
-    { name: 'Grass', grip: 0.85, drag: 1.5, shake: 0.02, dust: 0x8a9a5a, tireFreq: 500, tireGain: 0.9 },
-    { name: 'Ploughed soil', grip: 0.6, drag: 2, shake: 0.03, dust: 0x5a4332, tireFreq: 260, tireGain: 0.8 },
-    { name: 'Shallow water', grip: 0.48, drag: 3.2, shake: 0.025, dust: null, tireFreq: 125, tireGain: 0.42 },
-    { name: 'Rocky ford', grip: 0.76, drag: 1.7, shake: 0.032, dust: null, tireFreq: 280, tireGain: 0.65 },
-    { name: 'Packed hillside trail', grip: 0.82, drag: 1.25, shake: 0.026, dust: 0x80634a, tireFreq: 360, tireGain: 0.85 },
+    { name: 'Gravel', grip: 1, drag: 1, shake: 0.012, dust: 0xc8b898, tireFreq: 1000, tireGain: 1, offroad: true },
+    { name: 'Grass', grip: 0.85, drag: 1.5, shake: 0.02, dust: 0x8a9a5a, tireFreq: 500, tireGain: 0.9, offroad: true },
+    { name: 'Ploughed soil', grip: 0.6, drag: 2, shake: 0.03, dust: 0x5a4332, tireFreq: 260, tireGain: 0.8, offroad: true },
+    { name: 'Shallow water', grip: 0.48, drag: 3.2, shake: 0.025, dust: null, tireFreq: 125, tireGain: 0.42, offroad: true },
+    { name: 'Rocky ford', grip: 0.76, drag: 1.7, shake: 0.032, dust: null, tireFreq: 280, tireGain: 0.65, offroad: true },
+    { name: 'Packed hillside trail', grip: 0.82, drag: 1.25, shake: 0.026, dust: 0x80634a, tireFreq: 360, tireGain: 0.85, offroad: true },
   ],
   heightAt,
   surfaceAt,
   minimapColor,
 
-  build({ group, colliders, low }) {
+  build({ group, colliders, low, physics }) {
     const rng = makeRng(21);
     const lambert = (c) => new MeshLambertMaterial({ color: c });
 
@@ -146,7 +146,7 @@ export default {
     ground.receiveShadow = true;
     group.add(ground);
 
-    const riverRidgeRuntime = buildRiverRidge({ group, baseHeightAt, heightAt, low });
+    const riverRidgeRuntime = buildRiverRidge({ group, baseHeightAt, heightAt, low, physics });
 
     // ---- scatter: trees, rocks, hay bales -----------------------------------------------------
     const TREES = 380, ROCKS = 90, BALES = 70;

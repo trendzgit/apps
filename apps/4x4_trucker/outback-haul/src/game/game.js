@@ -137,6 +137,7 @@ export function createGame() {
     cameraRig.setCockpit(null, visual.cockpit);
     hud.setVehicle(def.name);
     vehiclePhysics.spawn(def, state.x, map.heightAt(state.x, state.z) + 1.4, state.z, state.h);
+    hud.setLowRange(false);
   }
 
   function removeCockpit(target) {
@@ -297,6 +298,7 @@ export function createGame() {
     stage.scene.remove(mapGroup);
     disposeTree(mapGroup);
     colliders.clear();
+    physics.clearMapBodies();
     mapGroup = mapRuntime = null;
     mapSpawn = null;
     traffic = peds = null;
@@ -318,7 +320,7 @@ export function createGame() {
       mapGroup = new Group();
       mapGroup.userData.renderer = stage.renderer;
       stage.scene.add(mapGroup);
-      mapRuntime = map.build({ group: mapGroup, colliders, low: LOW_QUALITY }) || {};
+      mapRuntime = map.build({ group: mapGroup, colliders, low: LOW_QUALITY, physics }) || {};
       atmosphere.configure(map.atmosphere);
       minimap.setMap(map);
       jobs.setMap(map);
@@ -343,6 +345,7 @@ export function createGame() {
       Object.assign(state, { x: selectedSpawn.x, z: selectedSpawn.z, h: selectedSpawn.h, v: 0, ss: 0 });
       if (!save.owned[vehicleIndex]) vehicleIndex = save.owned.findIndex(Boolean);
       selectVehicle(vehicleIndex);
+      hud.setLowRange(false);
       // ?traffic=N / ?peds=N override the counts (0 = none); low quality uses fewer by default
       const scale = LOW_QUALITY ? 0.6 : 1;
       const amount = (name, base) => (params.has(name) ? Math.max(0, parseInt(params.get(name), 10) || 0) : Math.round((base ?? 0) * scale));
@@ -541,6 +544,13 @@ export function createGame() {
       hud.toast(cameraRig.cycle());
     },
     toggleMute() { $('mu').textContent = audio.toggleMute() ? '🔇' : '🔊'; },
+    toggleLowRange() {
+      if (gameMode !== 'vehicle') return hud.toast('Enter the vehicle to change range');
+      if (Math.abs(state.v) > 2.2) return hud.toast('Slow below 8 km/h before shifting range');
+      const enabled = vehiclePhysics.setLowRange(!vehiclePhysics.lowRange);
+      hud.setLowRange(enabled);
+      hud.toast(enabled ? '4L engaged · more crawl torque, lower speed' : '4H engaged · normal range');
+    },
     interact,
     openMaps() {
       if (loading) return;

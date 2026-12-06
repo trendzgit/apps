@@ -4,6 +4,7 @@ import {
   Object3D, RepeatWrapping, Sprite, SpriteMaterial, Vector3,
 } from 'three';
 import { clamp, smoothstep, makeRng } from '../../util/math.js';
+import { CANNON } from '../../engine/physics.js';
 
 export const RIVER_RIDGE_ROUTE = {
   id: 'river-ridge',
@@ -235,6 +236,45 @@ function addRiverRocks(group, heightAt) {
   group.add(mesh);
 }
 
+function addFordRockObstacles(group, baseHeightAt, physics) {
+  // These are deliberately spaced in a staggered pattern: each front wheel encounters
+  // a small obstacle, but there is still a clear line through the ford at walking speed.
+  const rocks = [
+    { x: -334.8, z: -351.35, r: 0.46, yaw: 0.35 },
+    { x: -331.3, z: -348.70, r: 0.52, yaw: 1.15 },
+    { x: -327.9, z: -351.25, r: 0.43, yaw: 2.05 },
+    { x: -324.9, z: -348.85, r: 0.48, yaw: 2.75 },
+  ];
+  const mesh = new InstancedMesh(
+    new DodecahedronGeometry(1, 0),
+    new MeshStandardMaterial({ color: 0x828b8d, roughness: 0.96, metalness: 0.01 }),
+    rocks.length,
+  );
+  const dummy = new Object3D();
+  rocks.forEach((rock, index) => {
+    const waterY = riverRidgeWaterHeight(baseHeightAt, rock.x, rock.z);
+    const radius = rock.r;
+    // The top of each stone just breaks the water; most of its collision shape remains
+    // submerged, creating a small but meaningful lift for a wheel crossing it.
+    const body = new CANNON.Body({ mass: 0, shape: new CANNON.Sphere(radius) });
+    body.position.set(rock.x, waterY + 0.04 - radius, rock.z);
+    body.type = CANNON.Body.STATIC;
+    body.updateMassProperties();
+    physics?.addMapBody?.(body);
+
+    const visualY = waterY + 0.015 - radius * 0.55;
+    dummy.position.set(rock.x, visualY, rock.z);
+    dummy.rotation.set(0.08, rock.yaw, 0.06);
+    dummy.scale.set(radius * 1.12, radius * 0.62, radius * 0.96);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(index, dummy.matrix);
+  });
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  group.add(mesh);
+}
+
 function createSplashPool(group) {
   const texture = makeSplashTexture();
   const pool = [];
@@ -303,7 +343,7 @@ function createSplashPool(group) {
   };
 }
 
-export function buildRiverRidge({ group, baseHeightAt, heightAt, low }) {
+export function buildRiverRidge({ group, baseHeightAt, heightAt, low, physics }) {
   const trailTexture = makeTrailTexture();
   const trail = new Mesh(buildRibbon(heightAt, baseHeightAt), new MeshStandardMaterial({
     color: 0xc3ad8a, map: trailTexture, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1,
@@ -331,6 +371,7 @@ export function buildRiverRidge({ group, baseHeightAt, heightAt, low }) {
   group.add(water);
 
   addRiverRocks(group, heightAt);
+  addFordRockObstacles(group, baseHeightAt, physics);
   const splashes = low ? null : createSplashPool(group);
   let flow = 0;
   return {

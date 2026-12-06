@@ -10,6 +10,9 @@ canvas{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%}
 #ar{display:inline-block;color:var(--ochre)}
 #msg{left:50%;transform:translate(-50%);opacity:0;transition:opacity .3s}
 .side{position:fixed;right:calc(8px + env(safe-area-inset-right));top:calc(52px + env(safe-area-inset-top));display:grid;grid-template-columns:repeat(2,44px);gap:8px}
+#low-range{font-size:13px;font-weight:900;letter-spacing:.04em;border:1px solid rgba(224,160,48,.55)}
+#low-range.on{background:var(--ochre);color:#2a1a0c;border-color:#ffcf69;box-shadow:0 0 0 2px rgba(224,160,48,.22)}
+.on-foot #low-range{display:none}
 .pad{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:12px}
 button{border:0;color:var(--ink);background:var(--glass);border-radius:50%;width:44px;height:44px;font-size:20px}
 .pad button{width:76px;height:76px;font-size:30px}
