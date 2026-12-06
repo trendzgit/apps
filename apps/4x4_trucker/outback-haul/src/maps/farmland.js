@@ -6,10 +6,13 @@ import { clamp, smoothstep, makeRng } from '../util/math.js';
 import { createTerrainGeometry, createGroundTexture } from './builders/terrain.js';
 import { placeInstance } from './builders/instancing.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
+import {
+  RIVER_RIDGE_ROUTE, buildRiverRidge, riverRidgeHeight, riverRidgeMinimapColor,
+  riverRidgeTrailDistance, riverRidgeWaterAt,
+} from './builders/riverRidge.js';
 
 /**
- * MAP 3 - Green Valley. Rolling farmland: a patchwork of crop fields (wheat, pasture, ploughed mud),
- * winding gravel roads between five farms, barns, silos, hay bales and scattered trees.
+ * MAP 3 - Green Valley. Rolling farmland, five farms and an optional River & Ridge off-road route.
  */
 
 const SIZE = 1000;
@@ -56,12 +59,18 @@ const fieldAt = (x, z) => {
   return h < 0.3 ? 0 : h < 0.55 ? 1 : h < 0.72 ? 2 : 3;
 };
 
-const heightAt = (x, z) =>
+const baseHeightAt = (x, z) =>
   (5 * Math.sin(x * 0.008) * Math.cos(z * 0.009) + 2.5 * Math.sin(x * 0.021 + z * 0.017) + 1.2 * Math.sin(z * 0.05) * Math.sin(x * 0.043)) *
   farmBlend(x, z);
 
+// Green Valley's optional River & Ridge area adds a shallow cut channel and a local ridgeline.
+const heightAt = (x, z) => riverRidgeHeight(baseHeightAt, x, z);
+
 /** 0 gravel (roads + farmyards), 1 grass/crops, 2 ploughed mud */
 function surfaceAt(x, z) {
+  // The ford remains shallow and more predictable than the deeper water either side.
+  if (riverRidgeWaterAt(x, z)) return Math.abs(z + 350) < 6 ? 4 : 3;
+  if (riverRidgeTrailDistance(x, z) < 4.6) return 5;
   if (farmBlend(x, z) < 0.5 || roadDistance(x, z) < ROAD_HALF_WIDTH) return 0;
   return fieldAt(x, z) === 2 ? 2 : 1;
 }
@@ -71,6 +80,10 @@ const ROAD_COLOR = [0.56, 0.47, 0.35];
 const YARD_COLOR = [0.6, 0.53, 0.42];
 
 function terrainColor(x, z) {
+  if (riverRidgeWaterAt(x, z)) return [0.25, 0.43, 0.47];
+  if (riverRidgeTrailDistance(x, z) < 4.6) return [0.43, 0.32, 0.22];
+  const bankDistance = Math.abs(x - (-330 + Math.sin((z + 350) * 0.025) * 3.5));
+  if (z >= -455 && z <= -245 && bankDistance < 15) return [0.38, 0.39, 0.31];
   const shade = 0.88 + 0.12 * Math.sin(x * 0.7) * Math.sin(z * 0.6) + 0.06 * Math.sin(x * 0.11) * Math.cos(z * 0.13);
   const yard = 1 - smoothstep(0.35, 0.75, farmBlend(x, z));
   const road = 1 - smoothstep(ROAD_HALF_WIDTH - 0.8, ROAD_HALF_WIDTH + 0.6, roadDistance(x, z));
@@ -83,7 +96,7 @@ function terrainColor(x, z) {
 }
 
 function minimapColor(x, z) {
-  const c = terrainColor(x, z);
+  const c = riverRidgeMinimapColor(terrainColor(x, z), x, z);
   const hill = clamp(1 + (heightAt(x, z) - heightAt(x + 8, z + 8)) * 0.1, 0.65, 1.35);
   return c.map((v) => Math.min(255, v * 255 * hill));
 }
@@ -92,6 +105,7 @@ export default {
   id: 'farmland',
   name: 'Green Valley',
   tagline: 'Patchwork fields, gravel lanes and five farms.',
+  routes: [RIVER_RIDGE_ROUTE],
   size: SIZE,
   bound: 480,
   physicsDivisions: 200,
@@ -108,6 +122,9 @@ export default {
     { name: 'Gravel', grip: 1, drag: 1, shake: 0.012, dust: 0xc8b898, tireFreq: 1000, tireGain: 1 },
     { name: 'Grass', grip: 0.85, drag: 1.5, shake: 0.02, dust: 0x8a9a5a, tireFreq: 500, tireGain: 0.9 },
     { name: 'Ploughed soil', grip: 0.6, drag: 2, shake: 0.03, dust: 0x5a4332, tireFreq: 260, tireGain: 0.8 },
+    { name: 'Shallow water', grip: 0.48, drag: 3.2, shake: 0.025, dust: null, tireFreq: 125, tireGain: 0.42 },
+    { name: 'Rocky ford', grip: 0.76, drag: 1.7, shake: 0.032, dust: null, tireFreq: 280, tireGain: 0.65 },
+    { name: 'Packed hillside trail', grip: 0.82, drag: 1.25, shake: 0.026, dust: 0x80634a, tireFreq: 360, tireGain: 0.85 },
   ],
   heightAt,
   surfaceAt,
@@ -125,6 +142,8 @@ export default {
     ground.receiveShadow = true;
     group.add(ground);
 
+    const riverRidgeRuntime = buildRiverRidge({ group, baseHeightAt, heightAt, low });
+
     // ---- scatter: trees, rocks, hay bales -----------------------------------------------------
     const TREES = 380, ROCKS = 90, BALES = 70;
     const trunks = new InstancedMesh(new CylinderGeometry(0.3, 0.45, 4, 6), lambert(0x6b4f3a), TREES);
@@ -139,17 +158,24 @@ export default {
       placeInstance(mesh, i, { x, z, y: heightAt(x, z), scale, yOffset, yScale, yaw: rng() * 6 });
 
     const treeSpots = [];
+    let visibleTreeCount = 0;
     for (let n = 0; n < TREES; ) {
       const [x, z] = spot();
       if (!free(x, z)) continue;
       const s = 0.8 + rng() * 0.7;
-      put(trunks, n, x, z, s, 2, 1);
-      put(crowns, n, x, z, s, 5.6, 0.85);
-      put(crowns2, n, x + 1.4 * s, z - 0.9 * s, s * 0.8, 4.7, 0.85);
-      colliders.addCircle(x, z, 0.65 * s);
-      treeSpots.push({ x, z, s });
+      // Keep the new route readable and drivable. RNG consumption and all other tree placements stay stable.
+      const routeKeepout = riverRidgeWaterAt(x, z) || riverRidgeTrailDistance(x, z) < 13;
+      if (!routeKeepout) {
+        put(trunks, visibleTreeCount, x, z, s, 2, 1);
+        put(crowns, visibleTreeCount, x, z, s, 5.6, 0.85);
+        put(crowns2, visibleTreeCount, x + 1.4 * s, z - 0.9 * s, s * 0.8, 4.7, 0.85);
+        colliders.addCircle(x, z, 0.65 * s);
+        treeSpots.push({ x, z, s });
+        visibleTreeCount++;
+      }
       n++;
     }
+    for (const treeMesh of [trunks, crowns, crowns2]) treeMesh.count = visibleTreeCount;
     for (let n = 0; n < ROCKS; ) {
       const [x, z] = spot();
       if (!free(x, z)) continue;
@@ -254,5 +280,7 @@ export default {
       place(new Mesh(new CylinderGeometry(2.6, 2.6, 11, 14), siloMat), 36, 5.5, -6);
       colliders.addCircle(f.x + 36, f.z - 6, 2.8);
     }
+
+    return riverRidgeRuntime;
   },
 };

@@ -1,6 +1,6 @@
 import {
   Group, Mesh, Shape, ExtrudeGeometry, BoxGeometry, TorusGeometry, CylinderGeometry, Box3, Vector3,
-  MeshPhongMaterial, MeshBasicMaterial,
+  MeshPhysicalMaterial, MeshStandardMaterial, MeshBasicMaterial,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
@@ -24,10 +24,10 @@ function buildDoorRig(parent, def) {
   const cabinZ = def.cabin ? (def.cabin.z || 0) * L : 0;
   const doorLength = Math.max(0.72, Math.min(1.04, cabinLength * 0.38));
   const doorY = def.cabin?.height ? Math.max(0.95, Math.min(1.28, 0.68 + def.cabin.height * 0.25)) : 1.04;
-  const paint = new MeshPhongMaterial({ color: def.color, shininess: 75, specular: 0x555555 });
-  const glass = new MeshPhongMaterial({ color: 0x263b49, shininess: 105, specular: 0x8095a5 });
-  const trim = new MeshPhongMaterial({ color: 0x171a1d, shininess: 35 });
-  const chrome = new MeshPhongMaterial({ color: 0xbcc3c8, shininess: 90 });
+  const paint = new MeshPhysicalMaterial({ color: def.color, roughness: 0.34, metalness: 0.16, clearcoat: 0.38, clearcoatRoughness: 0.24 });
+  const glass = new MeshPhysicalMaterial({ color: 0x263b49, roughness: 0.2, metalness: 0.08, clearcoat: 0.65, clearcoatRoughness: 0.12 });
+  const trim = new MeshStandardMaterial({ color: 0x171a1d, roughness: 0.82, metalness: 0.02 });
+  const chrome = new MeshStandardMaterial({ color: 0xbcc3c8, roughness: 0.24, metalness: 0.78 });
   const doors = {};
   const addDoor = (id, side, hingeZ, length) => {
     const hinge = new Group();
@@ -110,11 +110,14 @@ function buildBoxVehicle(def) {
 function buildDetailedCar(def) {
   const group = new Group();
   const wheels = [];
-  const paintMat = (c) => new MeshPhongMaterial({ color: c, shininess: 90, specular: 0x888888 });
-  const body = paintMat(def.color), trim = paintMat(0x15171a), chrome = paintMat(0xb9bdc2), rubber = paintMat(0x101010);
-  const glass = new MeshPhongMaterial({ color: 0x16222c, shininess: 120, specular: 0xaabbcc });
-  const headLight = new MeshBasicMaterial({ color: 0xfff4d6 });
-  const tailLight = new MeshBasicMaterial({ color: 0xff2a1a });
+  const paintMat = (c) => new MeshPhysicalMaterial({ color: c, roughness: 0.32, metalness: 0.16, clearcoat: 0.42, clearcoatRoughness: 0.22 });
+  const body = paintMat(def.color);
+  const trim = new MeshStandardMaterial({ color: 0x15171a, roughness: 0.78, metalness: 0.03 });
+  const chrome = new MeshStandardMaterial({ color: 0xb9bdc2, roughness: 0.22, metalness: 0.82 });
+  const rubber = new MeshStandardMaterial({ color: 0x101010, roughness: 0.96, metalness: 0 });
+  const glass = new MeshPhysicalMaterial({ color: 0x16222c, roughness: 0.18, metalness: 0.06, clearcoat: 0.72, clearcoatRoughness: 0.1 });
+  const headLight = new MeshBasicMaterial({ color: 0xfff4d6, toneMapped: false });
+  const tailLight = new MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false });
   const box = (w, h, d, m, x, y, z) => addBox(group, w, h, d, m, x, y, z);
 
   const extrude = (profile, depth, material) => {

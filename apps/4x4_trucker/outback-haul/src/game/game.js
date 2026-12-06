@@ -44,11 +44,11 @@ export function createGame() {
   const character = new CharacterController(stage.scene);
   const save = loadSave(VEHICLES.length);
   const jobs = new JobSystem({ scene: stage.scene, hud, save });
-  const mapSelect = new MapSelect({ save, onPick: (m) => loadMap(m) });
+  const mapSelect = new MapSelect({ save, onPick: (m, routeId) => loadMap(m, routeId) });
 
   /** The vehicle's live state, written by VehiclePhysics each frame. */
   const state = { x: 0, z: 0, h: 0, v: 0, y: 0, ss: 0, hit: 0, land: 0, air: false };
-  let map = null, mapGroup = null, mapRuntime = null, vehicleIndex = 0, visual = null, loading = false;
+  let map = null, mapGroup = null, mapRuntime = null, mapSpawn = null, vehicleIndex = 0, visual = null, loading = false;
   let traffic = null, peds = null;
   let dynamics = [], footDynamics = []; // moving/standing obstacles for the driven car, and for the character on foot
   let activeVehicleDef = VEHICLES[0];
@@ -298,18 +298,22 @@ export function createGame() {
     disposeTree(mapGroup);
     colliders.clear();
     mapGroup = mapRuntime = null;
+    mapSpawn = null;
     traffic = peds = null;
     dynamics = footDynamics = [];
     jobs.cancel(true);
   }
 
-  function loadMap(next) {
+  function loadMap(next, routeId = null) {
+    const selectedRoute = (next.routes || []).find((route) => route.id === routeId) || null;
+    const selectedSpawn = selectedRoute?.spawn || next.spawn;
     loading = true;
     $('loadingText').textContent = 'Loading ' + next.name + '…';
     $('loading').style.display = 'flex';
     requestAnimationFrame(() => requestAnimationFrame(() => {
       unloadMap();
       map = next;
+      mapSpawn = selectedSpawn;
       physics.setTerrain(map.heightAt, map.size, map.physicsDivisions);
       mapGroup = new Group();
       mapGroup.userData.renderer = stage.renderer;
@@ -328,15 +332,15 @@ export function createGame() {
       hud.setInteract('🚶 Exit · E', false);
 
       const prog = mapProgress(save, map.id);
-      hud.setMapName(map.name);
-      hud.setHomeLabel(map.spawn.name);
+      hud.setMapName(selectedRoute ? selectedRoute.name : map.name);
+      hud.setHomeLabel(selectedSpawn.name || map.spawn.name);
       hud.setStats(prog.level, save.cash);
       hud.hideJob();
       hud.hideLevelComplete();
       save.lastMap = map.id;
       persist(save);
 
-      Object.assign(state, { x: map.spawn.x, z: map.spawn.z, h: map.spawn.h, v: 0, ss: 0 });
+      Object.assign(state, { x: selectedSpawn.x, z: selectedSpawn.z, h: selectedSpawn.h, v: 0, ss: 0 });
       if (!save.owned[vehicleIndex]) vehicleIndex = save.owned.findIndex(Boolean);
       selectVehicle(vehicleIndex);
       // ?traffic=N / ?peds=N override the counts (0 = none); low quality uses fewer by default
@@ -502,7 +506,7 @@ export function createGame() {
       hud.toast('Enter your vehicle before returning home');
       return;
     }
-    const s = map.spawn;
+    const s = mapSpawn || map.spawn;
     Object.assign(state, { x: s.x, z: s.z, h: s.h, v: 0 });
     vehiclePhysics.teleport(s.x, map.heightAt(s.x, s.z) + 1.4, s.z, s.h);
   };
@@ -608,7 +612,10 @@ export function createGame() {
     atmosphere.update(dt, player);
     visual.lamp.intensity = atmosphere.night * 1.6;
     traffic?.setNight(atmosphere.night);
-    mapRuntime?.update?.(dt, { night: atmosphere.night, camera: stage.camera });
+    mapRuntime?.update?.(dt, {
+      night: atmosphere.night, camera: stage.camera,
+      player: state, vehicle: activeVehicleDef, gameMode,
+    });
     if (mapGroup?.userData.lodControllers?.length) {
       for (const updateLod of mapGroup.userData.lodControllers) updateLod(stage.camera.position);
     }

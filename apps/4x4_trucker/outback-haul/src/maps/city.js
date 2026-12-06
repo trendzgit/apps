@@ -1,5 +1,5 @@
 import {
-  Mesh, MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, CylinderGeometry, IcosahedronGeometry, BoxGeometry,
+  Mesh, MeshLambertMaterial, MeshStandardMaterial, MeshBasicMaterial, InstancedMesh, CylinderGeometry, IcosahedronGeometry, BoxGeometry,
   PlaneGeometry, BufferGeometry, BufferAttribute, CanvasTexture, RepeatWrapping, AdditiveBlending, Object3D, SRGBColorSpace,
 } from 'three';
 import { makeRng, lerp } from '../util/math.js';
@@ -410,11 +410,11 @@ export default {
       m.receiveShadow = true;
       group.add(m);
     };
-    addGround(roads, new MeshLambertMaterial({ map: T.road }));
-    addGround(junctions, new MeshLambertMaterial({ map: T.plain }));
-    addGround(walk, new MeshLambertMaterial({ map: T.concrete, vertexColors: true }));
-    addGround(turf, new MeshLambertMaterial({ map: T.grass }));
-    addGround(zebra, new MeshLambertMaterial({ color: 0xe8e8e0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    addGround(roads, new MeshStandardMaterial({ map: T.road, roughness: 0.94, metalness: 0.01 }));
+    addGround(junctions, new MeshStandardMaterial({ map: T.plain, roughness: 0.96, metalness: 0 }));
+    addGround(walk, new MeshStandardMaterial({ map: T.concrete, vertexColors: true, roughness: 0.9, metalness: 0.02 }));
+    addGround(turf, new MeshStandardMaterial({ map: T.grass, roughness: 1, metalness: 0 }));
+    addGround(zebra, new MeshStandardMaterial({ color: 0xe8e8e0, roughness: 0.88, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
 
     // ---- buildings & landmarks: one merged mesh -----------------------------------------------
     const towers = new MeshBatch();
@@ -426,7 +426,7 @@ export default {
         }
       }
     }
-    const buildingMat = new MeshLambertMaterial({ map: T.facade, vertexColors: true, emissive: 0xffffff, emissiveMap: T.lit, emissiveIntensity: 0 });
+    const buildingMat = new MeshStandardMaterial({ map: T.facade, vertexColors: true, emissive: 0xffffff, emissiveMap: T.lit, emissiveIntensity: 0, roughness: 0.88, metalness: 0.035 });
     const buildings = new Mesh(towers.geometry(), buildingMat);
     buildings.castShadow = buildings.receiveShadow = true;
     group.add(buildings);

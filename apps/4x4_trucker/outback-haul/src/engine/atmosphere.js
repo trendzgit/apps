@@ -1,5 +1,6 @@
 import { Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Vector3, SRGBColorSpace } from 'three';
 import { clamp, lerp } from '../util/math.js';
+import { LOW_QUALITY } from '../config.js';
 
 const VERT = 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 const FRAG =
@@ -78,6 +79,8 @@ export class Atmosphere {
     sun.intensity = 1.2 * day;
     sun.color.setRGB(1, lerp(0.55, 0.94, day), lerp(0.3, 0.82, day), SRGBColorSpace);
     hemi.intensity = 0.12 + 0.65 * day;
+    // Keep reflected sky light consistent with the existing day/night cycle.
+    scene.environmentIntensity = (LOW_QUALITY ? 0.10 : 0.16) + (LOW_QUALITY ? 0.16 : 0.30) * day;
     sun.position.set(focus.x, focus.y, focus.z).addScaledVector(u.sd.value, 120);
     sun.target.position.set(focus.x, focus.y, focus.z);
     this.dome.position.copy(camera.position);
