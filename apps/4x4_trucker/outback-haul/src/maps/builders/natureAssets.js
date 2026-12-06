@@ -18,9 +18,9 @@ function loadUrl(loader, url) {
 }
 
 function loadModel(loader, name) {
-  const localBase = `${import.meta.env.BASE_URL || './'}models/nature/${name}/${name}`;
-  const localGlb = new URL(`${localBase}.glb`, document.baseURI).href;
-  const localGltf = new URL(`${localBase}.gltf`, document.baseURI).href;
+  const localBase = new URL(`models/nature/${name}/${name}`, document.baseURI).href;
+  const localGlb = `${localBase}.glb`;
+  const localGltf = `${localBase}.gltf`;
   return loadUrl(loader, localGlb)
     .catch(() => loadUrl(loader, localGltf))
     .catch(() => loadUrl(loader, `${NATURE_ASSET_BASE}${name}.gltf?v=${VERSION_TAG}`));
@@ -53,7 +53,7 @@ export async function addInstancedNatureSet({
     let ktx2 = ktx2ByRenderer.get(group.userData.renderer);
     if (!ktx2) {
       ktx2 = new KTX2Loader();
-      ktx2.setTranscoderPath(new URL(`${import.meta.env.BASE_URL || './'}basis/`, document.baseURI).href);
+      ktx2.setTranscoderPath(new URL('basis/', document.baseURI).href);
       ktx2.detectSupport(group.userData.renderer);
       ktx2ByRenderer.set(group.userData.renderer, ktx2);
     }

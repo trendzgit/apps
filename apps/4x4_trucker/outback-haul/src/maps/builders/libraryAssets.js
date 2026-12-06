@@ -7,7 +7,7 @@ import { createSpatialInstanceTiles, spatiallyTileFallbacks } from './spatialTil
 // Kenney's 1,883-model CC0 library, mirrored as self-contained GLB files.
 // GLB keeps each model's materials/textures embedded and works with the project's current Three.js GLTFLoader.
 export const KENNEY_LIBRARY_BASE = 'https://cdn.jsdelivr.net/gh/Hidencod/tge-assets@main/';
-const ASSET_BASE = `${import.meta.env.BASE_URL || './'}models/`;
+const ASSET_BASE = new URL('models/', document.baseURI).href;
 let activeLoads = 0;
 const loadQueue = [];
 const MAX_PARALLEL_MODEL_LOADS = 3;
@@ -146,7 +146,7 @@ export async function addInstancedLibrarySet({
     let ktx2 = ktx2ByRenderer.get(group.userData.renderer);
     if (!ktx2) {
       ktx2 = new KTX2Loader();
-      ktx2.setTranscoderPath(new URL(`${import.meta.env.BASE_URL || './'}basis/`, document.baseURI).href);
+      ktx2.setTranscoderPath(new URL('basis/', document.baseURI).href);
       ktx2.detectSupport(group.userData.renderer);
       ktx2ByRenderer.set(group.userData.renderer, ktx2);
     }
