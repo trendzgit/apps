@@ -1,7 +1,8 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, DodecahedronGeometry,
-  DoubleSide, InstancedMesh, Mesh, MeshPhysicalMaterial, MeshStandardMaterial,
-  Object3D, RepeatWrapping, Sprite, SpriteMaterial, Vector3,
+  BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry,
+  DodecahedronGeometry, DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh,
+  MeshLambertMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D,
+  RepeatWrapping, Sprite, SpriteMaterial, Vector3,
 } from 'three';
 import { clamp, smoothstep, makeRng } from '../../util/math.js';
 import { CANNON } from '../../engine/physics.js';
@@ -207,12 +208,12 @@ function buildWaterGeometry(baseHeightAt) {
   return geo;
 }
 
-function addRiverRocks(group, heightAt) {
+function addRiverRocks(group, heightAt, low) {
   const rng = makeRng(934);
-  const count = 42;
+  const count = low ? 30 : 54;
   const mesh = new InstancedMesh(
     new DodecahedronGeometry(1, 0),
-    new MeshStandardMaterial({ color: 0x879295, roughness: 0.95, metalness: 0.02 }),
+    new MeshStandardMaterial({ color: 0xffffff, roughness: 0.97, metalness: 0.01 }),
     count,
   );
   const dummy = new Object3D();
@@ -228,11 +229,168 @@ function addRiverRocks(group, heightAt) {
     dummy.rotation.set(rng() * 0.4, rng() * 6.28, rng() * 0.4);
     dummy.scale.set(s * 1.15, s * (inStream ? 0.45 : 0.7), s);
     dummy.updateMatrix();
-    mesh.setMatrixAt(used++, dummy.matrix);
+    mesh.setMatrixAt(used, dummy.matrix);
+    const tint = [0x6f7777, 0x879295, 0x9a9b91, 0x777e80][(rng() * 4) | 0];
+    mesh.setColorAt(used, new Color(tint));
+    used++;
   }
   mesh.count = used;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  mesh.castShadow = !low;
+  mesh.receiveShadow = !low;
+  group.add(mesh);
+}
+
+/** Small, deterministic scenery clusters enrich the riverbanks and ridge shoulders.
+ * All detail is instanced in a few batches, has no gameplay collider, and is reduced
+ * in low-quality mode to protect mobile fill-rate and draw-call budgets. */
+function addRiverbankDetails(group, heightAt, low) {
+  const rng = makeRng(2471);
+  const shrubCount = low ? 46 : 112;
+  const grassCount = low ? 86 : 220;
+  const pebbleCount = low ? 38 : 82;
+  const dummy = new Object3D();
+  const makeTint = (palette) => new Color(palette[(rng() * palette.length) | 0]);
+
+  const shrubs = new InstancedMesh(
+    new IcosahedronGeometry(1, 0),
+    new MeshLambertMaterial({ color: 0xffffff }),
+    shrubCount,
+  );
+  const shrubPalette = [0x315f32, 0x3e7137, 0x527f3d, 0x668b45, 0x456b37];
+  let shrubsUsed = 0;
+  for (let tries = 0; shrubsUsed < shrubCount && tries < shrubCount * 12; tries++) {
+    const z = RIVER_Z_MIN + 9 + rng() * (RIVER_Z_MAX - RIVER_Z_MIN - 18);
+    const side = rng() < 0.5 ? -1 : 1;
+    const x = riverCenterX(z) + side * (8.0 + rng() * 7.5);
+    if (riverRidgeTrailDistance(x, z) < 8.2) continue;
+    const scale = 0.48 + rng() * 0.75;
+    dummy.position.set(x, heightAt(x, z) + scale * 0.46, z);
+    dummy.rotation.set((rng() - 0.5) * 0.16, rng() * Math.PI * 2, (rng() - 0.5) * 0.16);
+    dummy.scale.set(scale * (1.05 + rng() * 0.35), scale * 0.72, scale);
+    dummy.updateMatrix();
+    shrubs.setMatrixAt(shrubsUsed, dummy.matrix);
+    shrubs.setColorAt(shrubsUsed, makeTint(shrubPalette));
+    shrubsUsed++;
+  }
+  shrubs.count = shrubsUsed;
+  shrubs.instanceMatrix.needsUpdate = true;
+  if (shrubs.instanceColor) shrubs.instanceColor.needsUpdate = true;
+  shrubs.computeBoundingSphere();
+  shrubs.castShadow = false;
+  shrubs.receiveShadow = false;
+  group.add(shrubs);
+
+  // Fine grass and reeds: some follow the damp banks, others trace the trail shoulders.
+  const grass = new InstancedMesh(
+    new ConeGeometry(0.16, 0.92, 5),
+    new MeshLambertMaterial({ color: 0xffffff }),
+    grassCount,
+  );
+  const grassPalette = [0x718d43, 0x81984b, 0x9aa65a, 0x5c7b3d, 0x9a9b59];
+  let grassUsed = 0;
+  for (let tries = 0; grassUsed < grassCount && tries < grassCount * 16; tries++) {
+    let x, z;
+    if (tries % 3 === 0) {
+      z = RIVER_Z_MIN + 5 + rng() * (RIVER_Z_MAX - RIVER_Z_MIN - 10);
+      x = riverCenterX(z) + (rng() < 0.5 ? -1 : 1) * (6.7 + rng() * 4.8);
+    } else {
+      const t = 0.06 + rng() * 0.9;
+      const p = curve.getPointAt(t);
+      const tangent = curve.getTangentAt(t).normalize();
+      const sign = rng() < 0.5 ? -1 : 1;
+      const offset = 4.0 + rng() * 4.1;
+      x = p.x + tangent.z * offset * sign;
+      z = p.z - tangent.x * offset * sign;
+    }
+    if (riverRidgeWaterAt(x, z) || riverRidgeTrailDistance(x, z) < 3.7) continue;
+    const h = 0.52 + rng() * 0.82;
+    dummy.position.set(x, heightAt(x, z) + h * 0.46, z);
+    dummy.rotation.set((rng() - 0.5) * 0.16, rng() * Math.PI * 2, (rng() - 0.5) * 0.16);
+    dummy.scale.set(0.62 + rng() * 0.45, h, 0.62 + rng() * 0.45);
+    dummy.updateMatrix();
+    grass.setMatrixAt(grassUsed, dummy.matrix);
+    grass.setColorAt(grassUsed, makeTint(grassPalette));
+    grassUsed++;
+  }
+  grass.count = grassUsed;
+  grass.instanceMatrix.needsUpdate = true;
+  if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
+  grass.computeBoundingSphere();
+  grass.castShadow = false;
+  grass.receiveShadow = false;
+  group.add(grass);
+
+  // Small muted stones sit below the shallow water surface and around the ford edges.
+  const pebbles = new InstancedMesh(
+    new DodecahedronGeometry(1, 0),
+    new MeshLambertMaterial({ color: 0xffffff }),
+    pebbleCount,
+  );
+  const stonePalette = [0x777e7e, 0x8d918b, 0xa19e91, 0x666f72];
+  let pebbleUsed = 0;
+  for (let tries = 0; pebbleUsed < pebbleCount && tries < pebbleCount * 18; tries++) {
+    const z = RIVER_Z_MIN + 8 + rng() * (RIVER_Z_MAX - RIVER_Z_MIN - 16);
+    const x = riverCenterX(z) + (rng() < 0.5 ? -1 : 1) * (rng() * 5.4);
+    if (Math.abs(z - FORD_Z) < 3.8 && Math.abs(x - riverCenterX(z)) < 1.5) continue;
+    const scale = 0.12 + rng() * 0.27;
+    dummy.position.set(x, heightAt(x, z) + scale * 0.22, z);
+    dummy.rotation.set(rng() * 0.25, rng() * Math.PI * 2, rng() * 0.25);
+    dummy.scale.set(scale * (1.1 + rng() * 0.9), scale * 0.52, scale);
+    dummy.updateMatrix();
+    pebbles.setMatrixAt(pebbleUsed, dummy.matrix);
+    pebbles.setColorAt(pebbleUsed, makeTint(stonePalette));
+    pebbleUsed++;
+  }
+  pebbles.count = pebbleUsed;
+  pebbles.instanceMatrix.needsUpdate = true;
+  if (pebbles.instanceColor) pebbles.instanceColor.needsUpdate = true;
+  pebbles.computeBoundingSphere();
+  pebbles.castShadow = false;
+  pebbles.receiveShadow = false;
+  group.add(pebbles);
+}
+
+/** Low outcrops frame the upper trail without narrowing its drivable surface.
+ * They are visual landscape dressing only; the ford's four tuned collision rocks
+ * remain the route's only new rock obstacles in this release. */
+function addRidgeOutcrops(group, heightAt, low) {
+  const rng = makeRng(6128);
+  const count = low ? 10 : 22;
+  const mesh = new InstancedMesh(
+    new DodecahedronGeometry(1, 0),
+    new MeshStandardMaterial({ color: 0xffffff, roughness: 0.98, metalness: 0 }),
+    count,
+  );
+  const palette = [0x777d79, 0x8b8d84, 0x9a9588, 0x666d6d];
+  const dummy = new Object3D();
+  let used = 0;
+  for (let tries = 0; used < count && tries < count * 10; tries++) {
+    const t = 0.54 + rng() * 0.42;
+    const p = curve.getPointAt(t);
+    const tangent = curve.getTangentAt(t).normalize();
+    const side = rng() < 0.5 ? -1 : 1;
+    const offset = 6.8 + rng() * 4.2;
+    const x = p.x + tangent.z * offset * side;
+    const z = p.z - tangent.x * offset * side;
+    if (riverRidgeTrailDistance(x, z) < 5.8) continue;
+    const scale = 0.42 + rng() * 0.82;
+    dummy.position.set(x, heightAt(x, z) + scale * 0.28, z);
+    dummy.rotation.set(rng() * 0.28, rng() * Math.PI * 2, rng() * 0.28);
+    dummy.scale.set(scale * (1.1 + rng() * 0.35), scale * 0.62, scale * (0.9 + rng() * 0.2));
+    dummy.updateMatrix();
+    mesh.setMatrixAt(used, dummy.matrix);
+    mesh.setColorAt(used, new Color(palette[(rng() * palette.length) | 0]));
+    used++;
+  }
+  mesh.count = used;
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  mesh.castShadow = !low;
+  mesh.receiveShadow = !low;
   group.add(mesh);
 }
 
@@ -370,7 +528,9 @@ export function buildRiverRidge({ group, baseHeightAt, heightAt, low, physics })
   water.receiveShadow = true;
   group.add(water);
 
-  addRiverRocks(group, heightAt);
+  addRiverRocks(group, heightAt, low);
+  addRiverbankDetails(group, heightAt, low);
+  addRidgeOutcrops(group, heightAt, low);
   addFordRockObstacles(group, baseHeightAt, physics);
   const splashes = low ? null : createSplashPool(group);
   let flow = 0;
