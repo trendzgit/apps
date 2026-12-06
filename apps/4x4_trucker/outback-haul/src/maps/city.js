@@ -443,8 +443,10 @@ export default {
       colliders.addCircle(t.x, t.z, 0.4 * t.s);
     });
     trunks.castShadow = crowns.castShadow = true;
-    trunks.frustumCulled = crowns.frustumCulled = false;
-    group.add(trunks, crowns);
+    // Split the placeholder tree batches into conservative spatial bounds.
+    // Instance transforms and collision circles remain unchanged; only render submission is culled.
+    spatiallyTileInstancedMesh(group, trunks, DEFAULT_SCENERY_TILE_SIZE, 'city-placeholder-trunks');
+    spatiallyTileInstancedMesh(group, crowns, DEFAULT_SCENERY_TILE_SIZE, 'city-placeholder-crowns');
 
     // Kenney CC0 trees replace the icosphere placeholders (kept as the fallback if the models can't load). Their foliage is
     // minty teal, so it is recoloured to a city-park green and the bark darkened to brown.
