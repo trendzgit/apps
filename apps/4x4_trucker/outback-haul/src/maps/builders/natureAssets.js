@@ -1,6 +1,9 @@
-import { Box3, Group, InstancedMesh, LinearSRGBColorSpace, Object3D } from 'three';
-import { LEGACY_COLOR } from '../../config.js';
+import { Box3, Group, InstancedMesh, NoColorSpace, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { createSpatialInstanceTiles, spatiallyTileFallbacks, DEFAULT_SCENERY_TILE_SIZE } from './spatialTiles.js';
+import { getOptimizedAssetUrl, loadGltfWithFallback } from '../../util/modelAssetLoader.js';
 
 // Selected Quaternius Stylized Nature MegaKit models, distributed as CC0 assets
 // in The Wild Between repository. The original game/code is not imported here.
@@ -8,18 +11,24 @@ export const NATURE_ASSET_BASE =
   'https://cdn.jsdelivr.net/gh/anandin/the-wild-between@main/assets/quaternius-nature/';
 
 const VERSION_TAG = 'outback-haul-v5-20261126';
+const ktx2ByRenderer = new WeakMap();
 const dummy = new Object3D();
 
-function loadModel(loader, name) {
-  return new Promise((resolve, reject) => {
-    loader.load(`${name}.gltf?v=${VERSION_TAG}`, resolve, undefined, reject);
-  });
+async function loadModel(loader, name) {
+  const localBase = new URL(`models/nature/${name}/${name}`, document.baseURI).href;
+  const optimized = await getOptimizedAssetUrl(`nature/${name}/${name}.gltf`);
+  return loadGltfWithFallback(loader, [
+    optimized,
+    `${localBase}.glb`,
+    `${localBase}.gltf`,
+    `${NATURE_ASSET_BASE}${name}.gltf?v=${VERSION_TAG}`,
+  ]);
 }
 
 /**
  * Loads a set of ordinary glTF (not meshopt/KTX2) models and creates one or more
  * InstancedMeshes per source model. That keeps the asset pack compatible with the
- * game's existing Three.js r128 GLTFLoader and avoids one draw call per tree.
+ * game's existing modern Three.js GLTFLoader and avoids one draw call per tree.
  *
  * placements are pre-authored by the map and include {x,z,yaw,scale,model}.
  * Procedural meshes are hidden only after every model in the category succeeded.
@@ -34,10 +43,22 @@ export async function addInstancedNatureSet({
   category = 'nature',
 }) {
   if (!placements.length || !specs.length) return false;
+  const fallbackRoots = spatiallyTileFallbacks(group, fallbacks, DEFAULT_SCENERY_TILE_SIZE);
 
   const loader = new GLTFLoader();
   loader.setCrossOrigin('anonymous');
-  loader.setPath(NATURE_ASSET_BASE);
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  if (group.userData.renderer) {
+    let ktx2 = ktx2ByRenderer.get(group.userData.renderer);
+    if (!ktx2) {
+      ktx2 = new KTX2Loader();
+      ktx2.setTranscoderPath(new URL('basis/', document.baseURI).href);
+      ktx2.detectSupport(group.userData.renderer);
+      ktx2ByRenderer.set(group.userData.renderer, ktx2);
+    }
+    loader.setKTX2Loader(ktx2);
+  }
+  // Local mirrored glTFs are preferred; loadModel falls back to the upstream source.
 
   let loaded;
   try {
@@ -73,11 +94,10 @@ export async function addInstancedNatureSet({
       if (!sourceMeshes.length) throw new Error(`${spec.name} contains no mesh geometry`);
 
       for (const source of sourceMeshes) {
-        // This renderer has no sRGB output encoding, so glTF colour textures (flagged sRGB by the loader) get decoded to linear and
+        // This legacy asset pipeline expects untagged linear sampling, so glTF colour textures (flagged sRGB by the loader) get decoded to linear and
         // never re-encoded: dark textures such as the rocks came out near-black. Treat them as linear so they look as authored.
-        // (only in the legacy colour pipeline; with colour management on the textures are decoded and output correctly)
         const map = source.material.map;
-        if (LEGACY_COLOR && map && map.colorSpace !== LinearSRGBColorSpace) { map.colorSpace = LinearSRGBColorSpace; map.needsUpdate = true; }
+        if (map && map.colorSpace !== NoColorSpace) { map.colorSpace = NoColorSpace; map.needsUpdate = true; }
         const geometry = source.geometry.clone();
         geometry.applyMatrix4(source.matrixWorld);
         geometry.translate(0, -groundOffset, 0);
@@ -98,15 +118,15 @@ export async function addInstancedNatureSet({
         instances.instanceMatrix.needsUpdate = true;
         instances.castShadow = !low && spec.castShadow !== false;
         instances.receiveShadow = !low && spec.receiveShadow !== false;
-        instances.frustumCulled = false;
-        assetGroup.add(instances);
+        instances.frustumCulled = true;
+        for (const tile of createSpatialInstanceTiles(instances, DEFAULT_SCENERY_TILE_SIZE, instances.name)) assetGroup.add(tile);
         prepared.push(geometry);
       }
     }
 
     if (!assetGroup.children.length) throw new Error(`${category} asset set produced no instanced meshes`);
     group.add(assetGroup);
-    for (const fallback of fallbacks) fallback.visible = false;
+    for (const fallback of fallbackRoots) if (fallback) fallback.visible = false;
     console.info(`[Outback] Loaded ${category} asset set (${assetGroup.children.length} instanced mesh parts).`);
     return true;
   } catch (error) {

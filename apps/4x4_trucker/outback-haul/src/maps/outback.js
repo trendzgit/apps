@@ -2,11 +2,9 @@ import {
   Mesh, MeshStandardMaterial, MeshLambertMaterial, InstancedMesh, BoxGeometry, CylinderGeometry,
   DodecahedronGeometry, ConeGeometry,
   BufferGeometry, Float32BufferAttribute, CanvasTexture, RepeatWrapping,
-  Vector3, CatmullRomCurve3, SphereGeometry, Object3D, Color, DoubleSide,
+  Vector3, CatmullRomCurve3, SphereGeometry, Object3D, Color, DoubleSide, SRGBColorSpace,
 } from 'three';
 import { clamp, smoothstep, makeRng } from '../util/math.js';
-import { BUMP_COMPAT } from '../config.js';
-import { asColor } from '../util/color.js';
 import { createTerrainGeometry, createGroundTexture } from './builders/terrain.js';
 import { addInstancedNatureSet } from './builders/natureAssets.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
@@ -185,7 +183,7 @@ function createRoadTexture() {
     ctx.fillStyle = rng() > 0.5 ? 'rgba(224,174,126,0.28)' : 'rgba(53,37,29,0.22)';
     ctx.beginPath(); ctx.ellipse(x, y, r * 1.5, r, rng() * Math.PI, 0, Math.PI * 2); ctx.fill();
   }
-  const texture = asColor(new CanvasTexture(canvas));
+  const texture = new CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.repeat.set(1, 1);
   texture.anisotropy = 4;
@@ -273,7 +271,7 @@ export default {
       createTerrainGeometry({ size: SIZE, segments: 200, heightAt, colorAt: terrainColor }),
       new MeshStandardMaterial({
         vertexColors: true, map: groundTexture, bumpMap: low ? null : groundTexture,
-        bumpScale: low ? 0 : 0.22 * BUMP_COMPAT, roughness: 1, metalness: 0,
+        bumpScale: low ? 0 : 0.22, roughness: 1, metalness: 0,
       }),
     );
     ground.receiveShadow = true;
@@ -368,7 +366,7 @@ export default {
       const leanX = (treeRng() - 0.5) * 0.075;
       const leanZ = (treeRng() - 0.5) * 0.075;
       setScenicInstance(trunks, treeIndex, x, groundY + 3.9 * s, z, s, s, s, yaw, leanX, leanZ);
-      trunks.setColorAt(treeIndex, new Color().setRGB(0.58 + treeRng() * 0.16, 0.48 + treeRng() * 0.12, 0.36 + treeRng() * 0.10));
+      trunks.setColorAt(treeIndex, new Color().setRGB(0.58 + treeRng() * 0.16, 0.48 + treeRng() * 0.12, 0.36 + treeRng() * 0.10, SRGBColorSpace));
 
       // Sparse mallee/eucalypt limbs: fewer heavy branches, more visible open space.
       // This silhouette deliberately avoids a round, continuous ball-shaped crown.
@@ -386,7 +384,7 @@ export default {
         scenicDummy.scale.set(s * 0.48, s * (0.72 + treeRng() * 0.15), s * 0.48);
         scenicDummy.updateMatrix();
         branches.setMatrixAt(branchIndex, scenicDummy.matrix);
-        branches.setColorAt(branchIndex, new Color(0.48 + treeRng() * 0.12, 0.39 + treeRng() * 0.10, 0.29 + treeRng() * 0.08));
+        branches.setColorAt(branchIndex, new Color().setRGB(0.48 + treeRng() * 0.12, 0.39 + treeRng() * 0.10, 0.29 + treeRng() * 0.08, SRGBColorSpace));
         branchIndex++;
       }
 
@@ -504,10 +502,12 @@ export default {
     }
 
     for (const m of [trunks, branches, canopy, rocks, shrubs, grassBladesA, grassBladesB]) {
-      m.frustumCulled = false;
       m.castShadow = m === trunks || m === branches || m === canopy || m === rocks;
       m.receiveShadow = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      // Keep procedural fallbacks as a single batch: their visibility is toggled
+      // atomically when the matching remote asset category finishes loading.
+      m.frustumCulled = false;
       group.add(m);
     }
 
@@ -518,8 +518,8 @@ export default {
     // Kenney's foliage is minty teal, which fights the red desert, so it is recoloured to a dry olive / sage
     // (close to the procedural canopy above). Trunks keep their own brown. Set recolor to null to see the originals.
     const treeAssetSpecs = [
-      { id: 'tree-thin', file: 'packs/nature-kit/tree-thin.glb', targetHeight: 8.4, scaleX: 0.66, scaleY: 1.12, scaleZ: 0.66, castShadow: true, recolor: { leafsGreen: [0.46, 0.54, 0.30] } },
-      { id: 'tree-tall', file: 'packs/nature-kit/tree-tall.glb', targetHeight: 8.9, scaleX: 0.72, scaleY: 1.08, scaleZ: 0.72, castShadow: true, recolor: { leafsGreen: [0.40, 0.50, 0.30] } },
+      { id: 'tree-thin', file: 'packs/nature-kit/tree-thin.glb', targetHeight: 8.4, scaleX: 0.66, scaleY: 1.12, scaleZ: 0.66, castShadow: true, lod: 'tree', lodDistance: 185, recolor: { leafsGreen: [0.46, 0.54, 0.30] } },
+      { id: 'tree-tall', file: 'packs/nature-kit/tree-tall.glb', targetHeight: 8.9, scaleX: 0.72, scaleY: 1.08, scaleZ: 0.72, castShadow: true, lod: 'tree', lodDistance: 185, recolor: { leafsGreen: [0.40, 0.50, 0.30] } },
     ];
     const treeBuckets = new Map(treeAssetSpecs.map((spec) => [spec.id, []]));
     for (let i = 0; i < treePlacements.length; i++) {

@@ -17,18 +17,17 @@ The current game config points to these public GLB mirrors for convenience:
 | Street van | Delivery | https://flockbay.com/assets/delivery/ |
 | Street truck | Truck | https://flockbay.com/assets/truck/ |
 
-These GLB files are fetched from `api.flockbay.com` at runtime. An internet connection is required for the detailed replacement models. The original procedural vehicle meshes are retained as a fallback if a remote model fails to load. For long-term production reliability, download the official Kenney pack, keep its included CC0/readme files, and host the selected `.glb` plus texture files inside this repository (for example `4x4_trucker/outback-haul/models/`); then update each `modelUrl` in `src/vehicles/vehicleDefs.js` to a relative path.
+These GLB files can be mirrored locally by `npm run assets:sync`. Runtime loading prefers the local mirrored file and falls back to the original `api.flockbay.com` URL. The original procedural vehicle meshes are retained if a model fails to load. Keep the included CC0 notice and any source-pack license files when distributing mirrored models.
 
 Optional credit: `Vehicle models by Kenney (Kenney.nl), CC0 1.0.` Attribution is not required by CC0 but is appreciated.
 
 ## Hosting note: don't depend on a third-party URL
 
-The `modelUrl` entries in `src/vehicles/vehicleDefs.js` point at a third-party host. They are only a fallback: the loader looks for a
-local file first. To be independent of that host, download the GLBs listed above once and put them next to the game as
+The `modelUrl` entries in `src/vehicles/vehicleDefs.js` remain the last fallback. Run `npm run assets:sync` to mirror the referenced GLBs locally as
 `<model>.glb` (the `model` field of each vehicle, e.g. `seltos-style-suv.glb`):
 
 * static entry page: `outback-haul/models/`
-* Vite build: `outback-haul/public/models/`
+* Vite public folder before build: `outback-haul/public/models/`
 
 The Kenney Car Kit itself is CC0 and can be downloaded from kenney.nl.
 
@@ -42,9 +41,9 @@ Outback v5 can load a curated subset of the Quaternius Stylized Nature MegaKit t
 - Selected models: `TwistedTree_2`, `TwistedTree_4`, `TwistedTree_5`, `CommonTree_3`, `CommonTree_4`, `CommonTree_5`, `DeadTree_2`, `Bush_Common`, `Bush_Common_Flowers`, `Grass_Common_Tall`, `Grass_Wispy_Short`, `Rock_Medium_1`, and `Rock_Medium_2`.
 - Source pack: Quaternius Stylized Nature MegaKit, standard/free model set. The repo's license note says the standard pack contains 68 of the 116 models; all are CC0 1.0.
 
-The selected models include textured bark and alpha-cut foliage and are loaded as instanced meshes by `src/maps/builders/natureAssets.js`. This avoids a new engine dependency and is compatible with the project's Three.js GLTFLoader because these source files are ordinary glTF assets, not the meshopt/KTX2-compressed tevy models.
+The selected Quaternius models used by the current Outback fallback path include textured bark, alpha-cut foliage, grass, and rocks; they are loaded as instanced meshes by `src/maps/builders/natureAssets.js`. They begin as ordinary glTF sources and are mirrored with their referenced buffers and textures by `npm run assets:sync`. Optional Meshopt/KTX2 optimized GLBs are produced separately by `npm run assets:compress`.
 
-**Runtime note:** these nature model files are fetched from jsDelivr on first use, so the browser needs an internet connection. If the remote files cannot be reached, Outback retains its procedural scenery rather than failing to load. For a fully offline/self-hosted deployment, copy the selected glTF files and their referenced buffers/textures from the source repository into a local asset directory and change `NATURE_ASSET_BASE` to that local directory.
+**Runtime note:** runtime loading prefers locally mirrored model files, then falls back to jsDelivr. If the remote files cannot be reached and the local mirror has not been prepared, Outback retains its procedural scenery rather than failing to load.
 
 
 ## Outback world objects (selected Kenney models, CC0 1.0)
@@ -70,9 +69,9 @@ Selected models used by Outback v6:
 | Farm animals | `prototype-kit/animal-horse.glb`, `animal-dog.glb` |
 | Town utility details | `city-kit-roads/dumpster.glb`, `construction-barrier.glb` |
 
-The new asset loader is in `src/maps/builders/libraryAssets.js`. It loads selected GLBs as instanced meshes, with per-category failure handling. The tree category retains the procedural tree meshes as a fallback; other decorative categories are optional and simply remain absent if a request fails. No third-party game code has been copied. The object placement code is new Outback integration code.
+The asset loader is in `src/maps/builders/libraryAssets.js`. It loads selected GLBs as instanced meshes, with per-category failure handling. The tree category retains procedural trees as a fallback; optional decoration categories remain absent when a request fails. No third-party game code has been copied. The object placement code is original Outback integration code.
 
-**Runtime note:** these models are fetched from jsDelivr when Outback loads, so an internet connection is required. This package does not bundle the model binaries. For a fully offline or CDN-independent deployment, download the selected GLBs from the mirror, retain the upstream CC0 notices, place them under a local models directory, and change `KENNEY_LIBRARY_BASE` in `src/maps/builders/libraryAssets.js` to a local URL.
+**Runtime note:** `npm run assets:sync` mirrors the referenced GLBs into the local static and Vite asset folders. Runtime loading prefers the local copy and keeps the jsDelivr URL as a last fallback. The source ZIP does not include the model binaries; keep the upstream CC0 notices when mirroring or redistributing them.
 
 ### Placement scope and gameplay safety
 
@@ -89,3 +88,10 @@ The Outback biome no longer uses Kenney's broad `tree-default`, `tree-detailed`,
 `plant-bush`, `plant-bushsmall`, `plant-flattall` (bushes), `grass`, `grass-large`, `grass-leafs` (Outback tufts), `flower-yellowa`,
 `flower-purplea`, `flower-reda` (Green Valley). All are in `packs/nature-kit/`. Foliage colours are overridden in code (see README).
 
+
+
+## Phase 2 local asset pipeline
+
+Run `npm run assets:sync` from `outback-haul/` to discover the model references in the current source files and mirror only those assets. The resulting `models/asset-manifest.json` drives the runtime preference order: optimized local model, original local model, then upstream CDN. The static Pages mirror lives in `outback-haul/models/` (matching the root entry page's base URL); Vite uses `outback-haul/public/models/`.
+
+Run `npm run assets:compress` after syncing to create Meshopt geometry + KTX2/Basis texture variants in separate `models-optimized/` folders. The raw model files are not overwritten. `npm run assets:verify` checks both deployment mirrors, GLB headers, external glTF buffers/textures, optimized variants, and the Three.js Basis decoder. The uploaded source package does not bundle third-party model binaries; retain the asset license notices above when mirroring them.

@@ -1,5 +1,4 @@
 import { PlaneGeometry, BufferAttribute, CanvasTexture, RepeatWrapping } from 'three';
-import { asColor } from '../../util/color.js';
 
 /** Height-displaced, vertex-coloured square terrain mesh geometry. */
 export function createTerrainGeometry({ size, segments, heightAt, colorAt }) {
@@ -50,7 +49,7 @@ export function createGroundTexture(rng, repeat = 220) {
   }
   ctx.putImageData(data, 0, 0);
 
-  const tex = asColor(new CanvasTexture(canvas));
+  const tex = new CanvasTexture(canvas);
   tex.wrapS = tex.wrapT = RepeatWrapping;
   tex.repeat.set(repeat, repeat);
   tex.anisotropy = 4;

@@ -1,11 +1,17 @@
-Optional 3D vehicle models
-==========================
-Drop a .glb here named after a vehicle's `model` field (see src/vehicles/vehicleDefs.js):
+Optional 3D vehicle and scenery models
+=======================================
 
-  seltos-style-suv.glb   ute.glb   road-truck.glb   quad.glb
+Run `npm run assets:sync` from outback-haul/ to create the local source mirrors.
+The sync script writes both this Vite public directory and the static Pages
+mirror at outback-haul/models/.
 
-If the file exists it replaces the procedural body; if not, the built-in model is used.
-Requirements: forward = +Z, wheels as separate nodes named wheel_fl, wheel_fr, wheel_rl, wheel_rr
-(otherwise the procedural wheels are kept). The model is auto-scaled to the vehicle's `length`.
+Vehicle file names match the `model` field in src/vehicles/vehicleDefs.js,
+for example seltos-style-suv.glb, road-truck.glb, street-sedan.glb, and
+street-hatchback.glb. Optional vehicles retain their procedural fallback.
 
-Free CC0 car models: kenney.nl (Car Kit), quaternius.com.
+Kenney GLBs are stored below packs/ and Quaternius glTF models below nature/.
+The script also mirrors any external .bin / texture resources referenced by
+those glTF files. See ASSET_SOURCES.md for source and license information.
+
+Run `npm run assets:compress` to create separate optimized copies under
+public/models-optimized/. The originals in this folder remain unchanged.
