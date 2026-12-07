@@ -1,6 +1,6 @@
 # Outback Haul — Cloudflare Pages deployment
 
-The static game entry page is `index.html`. Its modules, stylesheet and optional local model assets live in `outback-haul/`. Keep the complete `4x4_trucker` folder together when deploying; do not publish only the HTML file.
+The static game entry page is `index.html`. Its modules and stylesheet live in `outback-haul/`. Keep the complete `4x4_trucker` folder together when deploying; do not publish only the HTML file.
 
 ## Cloudflare Pages
 
@@ -9,7 +9,7 @@ The static game entry page is `index.html`. Its modules, stylesheet and optional
 - Build output directory: the repository root (or `.` when this folder is the project root)
 - Runtime: static HTML, CSS, and JavaScript modules; no npm build is required
 
-The entry page uses an import map to load Three.js r187 and cannon-es from jsDelivr. An internet connection is required for those runtime libraries. Selected scenery and vehicle GLBs can be mirrored into the project using the Phase 2 asset scripts; local model copies are preferred, with remote URLs retained as fallback. Procedural scenery and vehicle meshes remain available when optional models fail to load.
+The entry page uses an import map to load Three.js and cannon-es from jsDelivr. An internet connection is required. Selected Kenney vehicle body models are also loaded from public CC0 asset endpoints; if a remote model fails to load, the procedural vehicle body remains as a fallback.
 
 ## Controls
 
@@ -27,7 +27,7 @@ The garage catalogue includes a Seltos-style SUV (starting vehicle), Ute (300 cr
 
 ## Open-source vehicle assets
 
-Selected body models use Kenney Car Kit GLB assets (CC0 1.0). The asset preparation script mirrors the model files locally and retains the original upstream URLs as fallbacks. See `outback-haul/ASSET_SOURCES.md` for specific models, sources, and licence notes.
+Selected body models use Kenney Car Kit GLB assets (CC0 1.0) served from Flockbay's direct asset URLs. See `outback-haul/ASSET_SOURCES.md` for specific models, source pages, and licence notes. Attribution is not required; optional credit is included there.
 
 ## Traffic and pedestrians (City map)
 
@@ -40,39 +40,21 @@ URL options: `?traffic=N` and `?peds=N` set the AI car / pedestrian counts (0 = 
 
 ## Open-source Outback nature scenery
 
-Outback v5 loads selected CC0 Quaternius nature models (trees, bushes, grasses and rocks) from the public `assets/quaternius-nature/` folder in The Wild Between repository. The game's existing procedural scenery is retained as a fallback if model assets fail to load. The asset loader creates InstancedMeshes using Three.js r187. The `outback-haul/` asset scripts can mirror source GLBs and sidecar textures/buffers locally; see `outback-haul/ASSET_SOURCES.md` for model names and licensing.
+Outback v5 loads selected CC0 Quaternius nature models (trees, bushes, grasses and rocks) from the public `assets/quaternius-nature/` folder in The Wild Between repository. The game's existing procedural scenery is retained as a fallback if external assets fail to load. The asset loader creates InstancedMeshes using the existing Three.js stack (r187 since Phase 1); there is no new npm dependency or build step for the static route. An internet connection is needed for the detailed nature models. Model names and separate asset licensing are documented in `outback-haul/ASSET_SOURCES.md`.
 
 ## Open-source Outback world objects (v6)
 
-Scenic Outback v6 uses a curated group of 25 Kenney CC0 GLB model variants from the nature, city roads, suburban, car and prototype packs. Added scenery includes four tree models, rural fence panels and gates, power poles, three road-sign types, four small building styles, parked farm/town vehicles, horses, dogs, wheat crops, fallen logs and town utility details. The asset script mirrors only the selected subset referenced by the code from the public `Hidencod/tge-assets` jsDelivr mirror; it does not download or load the full 1,883-model catalog. See `outback-haul/ASSET_SOURCES.md` for model paths, asset origins and licence notes.
+Scenic Outback v6 uses a curated group of 25 Kenney CC0 GLB model variants from the nature, city roads, suburban, car and prototype packs. Added scenery includes four tree models, rural fence panels and gates, power poles, three road-sign types, four small building styles, parked farm/town vehicles, horses, dogs, wheat crops, fallen logs and town utility details. The game requests only this selected subset from the public `Hidencod/tge-assets` jsDelivr mirror; it does not download or load the full 1,883-model catalog. See `outback-haul/ASSET_SOURCES.md` for model paths, asset origins and licence notes.
 
-These are scenery objects, not replacements for the player SUV or traffic system. Existing road routes and geometry, driving physics, traffic, pedestrians and vehicle placement are retained. The assets are loaded asynchronously; if a category cannot be fetched from the local mirror or remote fallback, the procedural category remains visible where available.
+These are scenery objects, not replacements for the player SUV or traffic system. Existing road routes and geometry, driving physics, traffic, pedestrians and vehicle placement are retained. The assets are loaded asynchronously; if a category cannot be fetched, it is omitted (and the original procedural tree meshes remain available as a fallback). Internet access is required for the remote GLB models.
 
 
 ## Outback v6.1 tree silhouette correction
 
 The Outback map removes Kenney's broad `tree-default`, `tree-detailed` and `tree-oak` models from the main tree mix. It now selects `tree-thin` and `tree-tall`, applies reduced horizontal scale and lower overall size, and reduces tree density for a more open Australian woodland. The fallback tree geometry was also changed from seven large spherical crown lobes to smaller elongated foliage clusters on lighter, branching trunks. Road geometry, player vehicle position and driving systems are unchanged.
 
+## Phase 0-1 (performance tooling + Three.js r187)
 
-## Phase 0 benchmark
+Open `?bench=all&q=low` (and `&q=high`) on a device to get a repeatable performance report you can copy and send; `?perf` shows a live overlay.
+The engine is now on Three.js r187 (the import map above points at it) and looks the same as before. Details in `outback-haul/README.md`.
 
-Open `/apps/4x4_trucker/?bench=1` (or `?stats=1` for metrics only). Benchmark route is the Outback main road from Dusty Creek (spawn near x=0, z=-12) to Red Rock (x=260, z=180), then back. Warm up with one run, then drive the same route for 60–90 seconds and copy the HUD results on each test phone. Keep quality, camera, browser and route consistent.
-
-## Phase 2 — performance and asset foundation
-
-- Three.js r187 / WebGLRenderer is the active renderer.
-- Instanced scenery and procedural fallback batches use 400 m spatial tiles by default. City placeholder trees are also divided into spatial batches. Tree impostor LOD is disabled after a previous test caused invisible collisions.
-- Repeated GLB requests share a queue capped at three concurrent loads. The procedural world becomes playable first; local/remote scenery categories replace fallbacks asynchronously.
-- The supplied Outback benchmark on 6 December 2026 measured 60 average FPS, 58.8 lowest 5-second sample, 140 draw calls and 134,738 triangles at 1666×978 / DPR 1.5. Treat this as the owner's measured candidate baseline, not an independently reproduced result.
-
-### Prepare local scenery assets
-
-From `outback-haul/`, run `npm install`, then `npm run assets:sync` and `npm run assets:verify`. This mirrors the model references currently used by the code into both static Pages (`models/`) and Vite (`public/models/`) locations, including external glTF sidecars and Basis decoder files. It discovers only referenced assets, not the full upstream catalogs.
-
-Run `npm run validate:phase2` for source-only checks. Optional optimization: run `npm run assets:compress` and `npm run assets:verify`. This writes separate Meshopt/KTX2 variants under `models-optimized/` and `public/models-optimized/`; raw source files remain unchanged. Vehicle node hierarchies are preserved so named wheel nodes continue to work. More details and verification limits are documented in `outback-haul/PHASE2_CHANGELOG.md`.
-
-The uploaded source package does not include third-party model binaries. The first asset-preparation run requires network access to the sources and npm registry. Actual binary compression and browser validation must be run after preparation; do not treat the source ZIP alone as proof that those steps passed.
-
-## Latest environment update — Phase 4
-
-Phase 4 adds lightweight instanced riverbank shrubs, grass/reeds, submerged pebbles, varied river stones and hillside ridge outcrops to Green Valley's River & Ridge route. Decorative detail is reduced in low-quality mode and does not add gameplay colliders. See `PHASE4_CHANGELOG.md` for scope and validation status.

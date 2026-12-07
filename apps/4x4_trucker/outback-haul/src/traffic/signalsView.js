@@ -1,8 +1,7 @@
-import { SRGBColorSpace } from 'three';
 import { InstancedMesh, CylinderGeometry, BoxGeometry, MeshLambertMaterial, MeshBasicMaterial, Color, Matrix4 } from 'three';
 import { DX, DZ, RX, RZ } from './gridNetwork.js';
 
-const COLORS = [new Color().setRGB(0.15, 1, 0.3, SRGBColorSpace), new Color().setRGB(1, 0.82, 0.08, SRGBColorSpace), new Color().setRGB(1, 0.12, 0.08, SRGBColorSpace)];
+const COLORS = [new Color(0.15, 1, 0.3), new Color(1, 0.82, 0.08), new Color(1, 0.12, 0.08)];
 
 /**
  * Traffic-signal masts at the far-right corner of every approach: a pole, a dark head and a lamp

@@ -33,8 +33,7 @@ export class MapSelect {
       const card = document.createElement('div');
       card.className = 'card' + (map.id === currentId ? ' current' : '');
       card.tabIndex = 0;
-      card.setAttribute('role', 'group');
-      card.setAttribute('aria-label', map.name + ' map');
+      card.setAttribute('role', 'button');
       const p = mapProgress(this.save, map.id);
       const canvas = this._thumb(map);
       const preview = document.createElement('canvas');
@@ -45,19 +44,9 @@ export class MapSelect {
       const meta = document.createElement('div'); meta.className = 'meta';
       meta.textContent = 'Level ' + p.level + (p.earned ? ' · ' + p.earned + ' cr earned here' : ' · not played yet');
       card.append(preview, title, tag, meta);
-      const pick = (routeId = null) => { this.hide(); this.onPick(map, routeId); };
-      card.onclick = () => pick();
-      card.onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === card) { e.preventDefault(); pick(); } };
-      for (const route of map.routes || []) {
-        const routeButton = document.createElement('button');
-        routeButton.type = 'button';
-        routeButton.className = 'route-pick';
-        routeButton.textContent = '🏞 ' + route.name;
-        routeButton.title = route.tagline || route.name;
-        routeButton.setAttribute('aria-label', 'Start ' + route.name + ' route in ' + map.name);
-        routeButton.addEventListener('click', (e) => { e.stopPropagation(); pick(route.id); });
-        card.append(routeButton);
-      }
+      const pick = () => { this.hide(); this.onPick(map); };
+      card.onclick = pick;
+      card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') pick(); };
       this.list.append(card);
     }
     this.root.style.display = 'flex';

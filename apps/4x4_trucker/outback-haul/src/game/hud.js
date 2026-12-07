@@ -7,7 +7,7 @@ export class Hud {
       speed: $('sp'), vehicle: $('vn'), clock: $('clk'), level: $('lv'), cash: $('cash'), mapName: $('mapname'),
       msg: $('msg'), jobBox: $('jb'), arrow: $('ar'), jobText: $('jt'),
       dialog: $('lvl'), dialogTitle: $('lt'), dialogBody: $('lb'), next: $('nx'), free: $('fr'),
-      home: $('home'), mode: $('modeTag'), interact: $('interact'), lowRange: $('low-range'),
+      home: $('home'), mode: $('modeTag'), interact: $('interact'),
     };
     this._toast = 0;
   }
@@ -18,14 +18,6 @@ export class Hud {
   setMapName(name) { this.el.mapName.textContent = name; }
   setStats(level, cash) { this.el.level.textContent = level; this.el.cash.textContent = cash; }
   setHomeLabel(name) { this.el.home.setAttribute('aria-label', 'Back to ' + name); }
-  setLowRange(enabled) {
-    const button = this.el.lowRange;
-    if (!button) return;
-    button.textContent = enabled ? '4L' : '4H';
-    button.classList.toggle('on', !!enabled);
-    button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-    button.title = enabled ? 'Low range engaged: high torque, reduced speed' : 'High range: normal driving';
-  }
   setMode(mode) {
     const onFoot = mode === 'foot';
     this.el.mode.textContent = onFoot ? 'ON FOOT' : 'DRIVING';

@@ -1,6 +1,6 @@
 # Outback Haul
 
-An open-world delivery driving game for the browser (Three.js r187 + cannon-es), rebuilt from the original
+An open-world delivery driving game for the browser (Three.js + cannon-es), rebuilt from the original
 single-file build into a readable, multi-map project.
 
 * **3 maps** - Outback (the original), Metro City (procedural city), Green Valley (farmland)
@@ -15,8 +15,7 @@ single-file build into a readable, multi-map project.
 ## Two ways to run it
 
 * **Static, no build (Cloudflare Pages etc.):** serve the folder that contains `index.html` + `outback-haul/`. The entry page loads
-  Three.js and cannon-es from jsDelivr through an import map, so the engine modules need internet unless separately self-hosted.
-  Model assets can be mirrored locally with `npm run assets:sync`; optimized Meshopt/KTX2 copies are preferred when present.
+  Three.js (r187) and cannon-es from jsDelivr through an import map, so it needs internet.
 * **Vite (dev server / bundled build):** from `outback-haul/`, the commands below. Works offline and can produce a single file.
 
 The HUD markup exists in both entry pages (`../index.html` and `index.html`). `npm run check:entries` fails if they drift apart.
@@ -29,12 +28,7 @@ npm run dev            # http://localhost:5173
 npm run build          # dist/         (multi-file, supports public/models/*.glb)
 npm run build:single   # dist-single/  (ONE index.html, like the original)
 npm run check:entries  # the two entry pages must have the same HUD markup
-npm run assets:sync    # mirror only the models referenced by this project
-npm run assets:verify # check static + Vite model mirrors and decoder files
-npm run assets:compress # create optional Meshopt + KTX2 optimized copies
 ```
-
-Performance checks: open `?bench=1` for the fixed Outback benchmark HUD (Dusty Creek ↔ Red Rock), or `?stats=1` for metrics only. Run the route once to warm up, then repeat it for 60–90 seconds; use **Copy benchmark results** and send the JSON from each phone. Keep browser, quality (`?q=low` / default), camera and route identical. The HUD reports FPS, 5-second average/low, draw calls, triangles, Three.js geometry/texture counts, and an approximate texture-memory estimate (not exact GPU allocation).
 
 URL options: `?map=city` (skip the menu; ids: `outback`, `city`, `farmland`), `?q=low` (no shadows/AA/mirror),
 `?traffic=N` (AI cars; `0` = none), `?peds=N` (pedestrians; `0` = none) - low quality uses ~60% of the defaults, `?debug` (exposes `window.__game` for the console, e.g. `__game.update(1/60)` to fast-forward physics).
@@ -109,8 +103,8 @@ Added by the project owner; merged here.
 * **Solid world:** parked cars block the driven car and AI cars stop for them; on foot you can't walk through buildings, cars or people.
   Walking into pedestrians nudges them aside (no fine, no knock-down); sprinting at them makes them sidestep.
 * **Vehicle models:** the four garage vehicles and street cars can load Kenney Car Kit GLBs. A local file is tried first
-  (`models/<name>.glb` in the static Pages folder and `public/models/<name>.glb` before a Vite build), then the remote
-  `modelUrl` in `vehicleDefs.js`. When optimized assets are present, those are attempted first. If no model loads, the procedural body is kept. See `ASSET_SOURCES.md`.
+  (`public/models/<name>.glb` when built with Vite; `outback-haul/models/<name>.glb` for the static entry), then the remote
+  `modelUrl` in `vehicleDefs.js`. If neither loads, the procedural body is kept. See `ASSET_SOURCES.md`.
 
 ## Traffic
 
@@ -257,46 +251,41 @@ The Outback tree mix now uses only the slim/tall CC0 Kenney nature models, scale
   * **Green Valley:** five Kenney tree varieties (the old icosphere trees remain as the fallback), 170 bushes, wild flowers along the road verges.
   * **Metro City:** Kenney trees in the parks and the edge ring, plus about 400 new street trees on the kerbs, halfway between the lamps so
     they never touch lamps, signals or the pedestrians' sidewalk lane. Each is solid.
-* **Historical pre-Phase-2 performance snapshot** (triangles per frame at `?q=low`, measured with real models under software GL): Outback **211k** (was 415k: shrubs 135k → 10k, grass 115k → 37k), Green Valley **168k** (was 169k), Metro City **166k** (was 127k). The earlier 67–129 draw-call range predates the later spatial tile work; it is not the current benchmark. Phase 2's current culling setup is documented below.
+* **Performance (triangles per frame at `?q=low`, measured with the real models; software GL, so triangle counts rather than frame rates):**
+  Outback **211k** (was 415k: shrubs 135k -> 10k, grass 115k -> 37k), Green Valley **168k** (was 169k), Metro City **166k** (was 127k).
+  Draw calls stay between 67 and 129. Scenery meshes are still not frustum-culled (`frustumCulled = false`), so everything is drawn every
+  frame whichever way you look; splitting instances into ~100 m tiles would let the camera cull them.
 * **Tried and dropped:** corn in Green Valley's crop fields. Spread over the map it reads as stray sticks, and filling a field densely
   costs ~100k triangles. Crop rows would need a ground texture or a much cheaper model.
 
-## Phase 2 — performance and asset foundation
+## Performance tools (Phase 0)
 
-### Runtime work
+* `?perf` shows a live overlay (FPS, frame time with p95/worst, CPU ms, draw calls, triangles, geometries/textures, JS heap). `F3` toggles it.
+* `?bench` runs a repeatable benchmark: the camera flies a fixed route (down the spawn road and back, with a sway) at a fixed time of day,
+  with a warm-up first so the scenery models can stream in. `?map=city&bench` benchmarks one map; **`?bench=all`** runs Outback, Metro City and
+  Green Valley in turn. Options: `&dur=30` (seconds recorded per map), `&warmup=8`, and as always `&q=low` / `&q=high`.
+* At the end a panel shows one line per map and a **Copy report** button: JSON with avg FPS, 1%-low FPS, frame-time percentiles, frames over
+  33 ms / 100 ms, CPU time (update vs render), a CPU-vs-GPU guess, draw calls, triangles, and the device (GPU string, cores, memory, screen).
+  The same object is on `window.__benchReport`.
+* Run `?bench=all&q=low` and `?bench=all&q=high` on each phone, from a deployed https page (the clipboard needs it) with the phone on charge and
+  cooled down. Send the two reports. Starting budgets to confirm with real numbers: ~300k visible triangles, <=200 draw calls, 150 MB texture
+  memory, <=15 MB first load.
 
-- Three.js r187 with `WebGLRenderer` remains the rendering baseline.
-- Instanced scenery and procedural fallback batches are spatially tiled with a 400 m default. This is the current measured balance between draw-call overhead and how much scenery is submitted.
-- City placeholder trees are split into conservative spatial batches. Instance transforms, tree collision placement, and shadow flags are retained.
-- Tree impostor/near-far LOD is deliberately disabled. The earlier experiment caused trees to disappear while their collision remained, so the current build keeps the detailed tree representation instead of risking invisible obstacles.
-- Repeated model requests share one queue capped at three concurrent loads. The procedural scene appears first; successful model categories replace their matching fallbacks asynchronously. A failed model category does not block the map.
-- The 6 December 2026 Outback benchmark supplied by the project owner measured 60 average FPS, 58.8 lowest 5-second sample, 140 draw calls, and 134,738 triangles at 1666×978 / DPR 1.5. This is a user-measured candidate result, not an independently reproduced test and not attributed to any one code change.
+## Three.js r187 and the colour pipeline (Phase 1)
 
-### Self-host and optimize model assets
+The engine moved from r128 to r187. The game is set up to **look the same as before**:
 
-The uploaded project contains the source code and preparation scripts, **not the third-party model binaries**. From `outback-haul/`, run:
+* `config.js` `COLOR_MODE`: `legacy` (default) reproduces r128 colour handling (colour management off, linear output). `?cm=srgb` switches to the
+  modern pipeline (colour management on, sRGB output, canvas textures flagged sRGB, sky shader encoded). That mode is **not retuned yet**
+  (colours and light levels were authored for the legacy look): it exists so Phase 3 (HDRI / PBR textures) can tune it. Check it with `?cm=srgb`.
+* `LIGHT_SCALE` (pi): since r155 ambient / hemisphere / directional lights are no longer scaled by pi internally, so every light intensity is multiplied
+  by pi. The headlamp (a spot light, now in candela) only roughly matches.
+* `BUMP_COMPAT` (30): since r158 `bumpScale` ignores the texture's repeat; 30 reproduces the old ground brightness. `?bumpk=N` overrides.
+* Shadows use `PCFShadowMap` (`PCFSoftShadowMap` is deprecated and PCF is soft now). Texture `encoding` became `colorSpace`
+  (the Quaternius "rocks too dark" fix is now `colorSpace = LinearSRGBColorSpace`, applied only in the legacy pipeline).
+* `MeshLambertMaterial` is per-pixel lit since r144, so lighting is very slightly smoother.
+* Measured against the r128 build (same views, offline scenery): daytime views differ by <=1.1% brightness (mean pixel difference <=1.9/255);
+  night views are 4-10% darker, mostly in near-black areas. No Three.js console warnings.
+* `InstancedMesh.frustumCulled` defaults to true since r151 and now uses the instances' bounds. Every instanced mesh here sets it explicitly,
+  and tiling the scenery so the camera can cull it (Phase 2) is now straightforward.
 
-```bash
-npm install
-npm run assets:sync
-npm run assets:verify
-npm run assets:compress
-npm run assets:verify
-```
-
-`assets:sync` scans the current source references and mirrors the selected Kenney GLBs, Quaternius glTF models and sidecar files, plus optional vehicle models. It writes the runtime files to both deployment layouts:
-
-- Static Cloudflare Pages: `outback-haul/models/`, `outback-haul/models-optimized/`, and `outback-haul/basis/`.
-- Vite build: `outback-haul/public/models/`, `outback-haul/public/models-optimized/`, and `outback-haul/public/basis/`.
-
-Runtime lookup order is optimized local model → raw local model → upstream URL. Procedural scenery and procedural vehicle models remain the fallback when optional model downloads fail. The generated `models/asset-manifest.json` maps raw model keys to optimized copies.
-
-`assets:compress` uses `@gltf-transform/cli` 4.5.1 with Meshopt geometry compression and KTX2/Basis texture compression. It writes **separate** optimized copies; raw originals are not overwritten. Scenery textures are capped at 1024 px and vehicle textures at 2048 px. It disables geometry simplification and automatic instancing/palette conversion. For vehicle GLBs it also preserves the scene hierarchy and mesh boundaries because runtime code looks up named wheel nodes. For static scenery, compatible same-material meshes may be joined to reduce render submissions. Keep an eye on model appearance after compression; lossy texture compression can still affect visual quality.
-
-The first sync/compression run needs network access to the model sources and the npm package registry. The compression CLI uses its Node/Sharp dependencies; a separate KTX-Software command-line installation is not part of this workflow. To regenerate optimized copies after updating source assets, run `npm run assets:compress -- --force`.
-
-For the native static Pages deployment, publish the complete `4x4_trucker/` folder so the root `index.html` and its `outback-haul/` folder remain together. Do not publish `node_modules/`. Alternatively, run `npm run build` and publish `outback-haul/dist/` as a separate Vite deployment.
-
-### Validation boundary
-
-`npm run validate:phase2` checks JavaScript syntax, entry-page parity and the discovered asset inventory without downloading third-party files. The project ZIP has no downloaded model binaries, so `assets:sync`, KTX2 compression, and binary asset verification still need to be run with network access. The package has not passed a Vite production build or live browser checks in this environment; desktop/iPhone and all-three-map visual validation remain deployment checks.

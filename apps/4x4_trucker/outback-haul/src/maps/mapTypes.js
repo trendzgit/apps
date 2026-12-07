@@ -25,7 +25,6 @@
  * @property {number} bound              cars are stopped at |x|,|z| > bound
  * @property {number} physicsDivisions   heightfield resolution (use a small number for flat maps)
  * @property {{x:number,z:number,h:number,name:string}} spawn   start / "home" position
- * @property {{id:string,name:string,tagline:string,spawn:{x:number,z:number,h:number,name:string}}[]} [routes] optional alternate start points within the map
  * @property {Location[]} locations      job pickup/drop-off points (min 2)
  * @property {Partial<import('../game/jobs.js').DEFAULT_ECONOMY>} [economy]
  * @property {{kind:'grid',pitch:number,roadWidth:number,min:number,max:number,count?:number,laneOffset?:number}} [traffic]

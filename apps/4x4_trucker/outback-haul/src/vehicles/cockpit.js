@@ -3,6 +3,7 @@ import {
   MeshBasicMaterial, CanvasTexture, DoubleSide,
 } from 'three';
 import { phong } from '../util/materials.js';
+import { asColor } from '../util/color.js';
 
 const DEG = Math.PI / 180;
 
@@ -38,8 +39,8 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
   gaugeCanvas.width = 256;
   gaugeCanvas.height = 128;
   const g = gaugeCanvas.getContext('2d');
-  const gaugeTex = new CanvasTexture(gaugeCanvas);
-  const navTex = minimapCanvas ? new CanvasTexture(minimapCanvas) : null;
+  const gaugeTex = asColor(new CanvasTexture(gaugeCanvas));
+  const navTex = minimapCanvas ? asColor(new CanvasTexture(minimapCanvas)) : null;
 
   // a flat screen angled toward the driver's eye
   const screen = (x, y, z, w, h, tex, extraYaw = 0) => {

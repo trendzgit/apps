@@ -1,9 +1,8 @@
 import { Group, SpotLight } from 'three';
-import { LOW_QUALITY } from '../config.js';
+import { LOW_QUALITY, LIGHT_SCALE, LAMP_COMPAT } from '../config.js';
 import { $ } from '../util/dom.js';
 import { disposeTree } from '../util/dispose.js';
 import { createStage } from '../engine/stage.js';
-import { createPerformanceHud } from '../engine/performanceHud.js';
 import { Atmosphere } from '../engine/atmosphere.js';
 import { PhysicsWorld } from '../engine/physics.js';
 import { VehiclePhysics } from '../engine/vehiclePhysics.js';
@@ -22,6 +21,7 @@ import { CameraRig } from './cameraRig.js';
 import { CharacterController } from './characterController.js';
 import { JobSystem } from './jobs.js';
 import { MapSelect } from './mapSelect.js';
+import { PerfTools, PERF_ENABLED } from './perfTools.js';
 import { TrafficSystem } from '../traffic/trafficSystem.js';
 import { PedestrianSystem } from '../pedestrians/pedestrianSystem.js';
 import { StandingVehicles } from './standingVehicles.js';
@@ -30,7 +30,6 @@ import { StandingVehicles } from './standingVehicles.js';
 export function createGame() {
   const params = new URLSearchParams(location.search);
   const stage = createStage();
-  const performanceHud = createPerformanceHud(stage.renderer, { benchmark: params.has('bench'), scene: stage.scene });
   const atmosphere = new Atmosphere(stage);
   const physics = new PhysicsWorld();
   const vehiclePhysics = new VehiclePhysics(physics);
@@ -44,11 +43,11 @@ export function createGame() {
   const character = new CharacterController(stage.scene);
   const save = loadSave(VEHICLES.length);
   const jobs = new JobSystem({ scene: stage.scene, hud, save });
-  const mapSelect = new MapSelect({ save, onPick: (m, routeId) => loadMap(m, routeId) });
+  const mapSelect = new MapSelect({ save, onPick: (m) => loadMap(m) });
 
   /** The vehicle's live state, written by VehiclePhysics each frame. */
   const state = { x: 0, z: 0, h: 0, v: 0, y: 0, ss: 0, hit: 0, land: 0, air: false };
-  let map = null, mapGroup = null, mapRuntime = null, mapSpawn = null, vehicleIndex = 0, visual = null, loading = false;
+  let map = null, mapGroup = null, mapRuntime = null, vehicleIndex = 0, visual = null, loading = false;
   let traffic = null, peds = null;
   let dynamics = [], footDynamics = []; // moving/standing obstacles for the driven car, and for the character on foot
   let activeVehicleDef = VEHICLES[0];
@@ -132,12 +131,11 @@ export function createGame() {
     visual.group.add(lamp, lamp.target);
     visual.lamp = lamp;
 
-    tryLoadGlb(def, visual, stage.renderer);
+    tryLoadGlb(def, visual);
     visual.cockpit = createCockpit(def, $('mm'), cameraRig.mirrorTexture);
     cameraRig.setCockpit(null, visual.cockpit);
     hud.setVehicle(def.name);
     vehiclePhysics.spawn(def, state.x, map.heightAt(state.x, state.z) + 1.4, state.z, state.h);
-    hud.setLowRange(false);
   }
 
   function removeCockpit(target) {
@@ -167,7 +165,7 @@ export function createGame() {
     lamp.target.position.set(0, 0, 14);
     nextVisual.group.add(lamp, lamp.target);
     nextVisual.lamp = lamp;
-    if (loadModel && (def.model || def.modelUrl)) tryLoadGlb(def, nextVisual, stage.renderer);
+    if (loadModel && (def.model || def.modelUrl)) tryLoadGlb(def, nextVisual);
     nextVisual.cockpit = createCockpit(def, $('mm'), cameraRig.mirrorTexture);
     cameraRig.setCockpit(null, nextVisual.cockpit);
     return nextVisual;
@@ -298,29 +296,23 @@ export function createGame() {
     stage.scene.remove(mapGroup);
     disposeTree(mapGroup);
     colliders.clear();
-    physics.clearMapBodies();
     mapGroup = mapRuntime = null;
-    mapSpawn = null;
     traffic = peds = null;
     dynamics = footDynamics = [];
     jobs.cancel(true);
   }
 
-  function loadMap(next, routeId = null) {
-    const selectedRoute = (next.routes || []).find((route) => route.id === routeId) || null;
-    const selectedSpawn = selectedRoute?.spawn || next.spawn;
+  function loadMap(next) {
     loading = true;
     $('loadingText').textContent = 'Loading ' + next.name + '…';
     $('loading').style.display = 'flex';
     requestAnimationFrame(() => requestAnimationFrame(() => {
       unloadMap();
       map = next;
-      mapSpawn = selectedSpawn;
       physics.setTerrain(map.heightAt, map.size, map.physicsDivisions);
       mapGroup = new Group();
-      mapGroup.userData.renderer = stage.renderer;
       stage.scene.add(mapGroup);
-      mapRuntime = map.build({ group: mapGroup, colliders, low: LOW_QUALITY, physics }) || {};
+      mapRuntime = map.build({ group: mapGroup, colliders, low: LOW_QUALITY }) || {};
       atmosphere.configure(map.atmosphere);
       minimap.setMap(map);
       jobs.setMap(map);
@@ -334,18 +326,17 @@ export function createGame() {
       hud.setInteract('🚶 Exit · E', false);
 
       const prog = mapProgress(save, map.id);
-      hud.setMapName(selectedRoute ? selectedRoute.name : map.name);
-      hud.setHomeLabel(selectedSpawn.name || map.spawn.name);
+      hud.setMapName(map.name);
+      hud.setHomeLabel(map.spawn.name);
       hud.setStats(prog.level, save.cash);
       hud.hideJob();
       hud.hideLevelComplete();
       save.lastMap = map.id;
       persist(save);
 
-      Object.assign(state, { x: selectedSpawn.x, z: selectedSpawn.z, h: selectedSpawn.h, v: 0, ss: 0 });
+      Object.assign(state, { x: map.spawn.x, z: map.spawn.z, h: map.spawn.h, v: 0, ss: 0 });
       if (!save.owned[vehicleIndex]) vehicleIndex = save.owned.findIndex(Boolean);
       selectVehicle(vehicleIndex);
-      hud.setLowRange(false);
       // ?traffic=N / ?peds=N override the counts (0 = none); low quality uses fewer by default
       const scale = LOW_QUALITY ? 0.6 : 1;
       const amount = (name, base) => (params.has(name) ? Math.max(0, parseInt(params.get(name), 10) || 0) : Math.round((base ?? 0) * scale));
@@ -509,7 +500,7 @@ export function createGame() {
       hud.toast('Enter your vehicle before returning home');
       return;
     }
-    const s = mapSpawn || map.spawn;
+    const s = map.spawn;
     Object.assign(state, { x: s.x, z: s.z, h: s.h, v: 0 });
     vehiclePhysics.teleport(s.x, map.heightAt(s.x, s.z) + 1.4, s.z, s.h);
   };
@@ -544,13 +535,6 @@ export function createGame() {
       hud.toast(cameraRig.cycle());
     },
     toggleMute() { $('mu').textContent = audio.toggleMute() ? '🔇' : '🔊'; },
-    toggleLowRange() {
-      if (gameMode !== 'vehicle') return hud.toast('Enter the vehicle to change range');
-      if (Math.abs(state.v) > 2.2) return hud.toast('Slow below 8 km/h before shifting range');
-      const enabled = vehiclePhysics.setLowRange(!vehiclePhysics.lowRange);
-      hud.setLowRange(enabled);
-      hud.toast(enabled ? '4L engaged · more crawl torque, lower speed' : '4H engaged · normal range');
-    },
     interact,
     openMaps() {
       if (loading) return;
@@ -619,16 +603,10 @@ export function createGame() {
       peds?.update(dt, playerInfo);
     }
 
-    atmosphere.update(dt, player);
-    visual.lamp.intensity = atmosphere.night * 1.6;
+    atmosphere.update(dt, perf ? perf.focus(stage.camera, player) : player);
+    visual.lamp.intensity = atmosphere.night * 1.6 * LIGHT_SCALE * LAMP_COMPAT; // candela since r155: approximate match only
     traffic?.setNight(atmosphere.night);
-    mapRuntime?.update?.(dt, {
-      night: atmosphere.night, camera: stage.camera,
-      player: state, vehicle: activeVehicleDef, gameMode,
-    });
-    if (mapGroup?.userData.lodControllers?.length) {
-      for (const updateLod of mapGroup.userData.lodControllers) updateLod(stage.camera.position);
-    }
+    mapRuntime?.update?.(dt, { night: atmosphere.night });
 
     hud.setClock(atmosphere.clockText);
     hud.setSpeed(Math.round(Math.abs(player.v) * 3.6));
@@ -653,19 +631,31 @@ export function createGame() {
     }
   }
 
+  // Phase 0 tooling (?perf overlay, ?bench benchmark): see perfTools.js
+  const perf = PERF_ENABLED ? new PerfTools(stage.renderer, {
+    getMap: () => map, isLoading: () => loading, atmosphere, mapIds: MAPS.map((m) => m.id),
+    loadMapById: (id) => { mapSelect.hide(); loadMap(getMap(id)); },
+  }) : null;
+
   let last = performance.now();
   (function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const rawMs = now - last;
+    const dt = Math.min(0.05, rawMs / 1000);
     last = now;
+    perf?.tick(rawMs);
     if (!map || loading) return;
+    const t0 = performance.now();
+    perf?.beforeUpdate();
     if (dt > 0 && !mapSelect.visible) update(dt);
+    const t1 = performance.now();
+    if (perf?.benchmarking) perf.applyCamera(stage.camera);
     cameraRig.render(activePlayer());
-    performanceHud?.update(now);
+    perf?.endFrame(t1 - t0, performance.now() - t1);
   })(last);
 
   // ---- boot -------------------------------------------------------------------------------
-  const direct = params.has('bench') ? 'outback' : params.get('map');
+  const direct = params.get('map');
   if (direct && MAPS.some((m) => m.id === direct)) loadMap(getMap(direct));
   else mapSelect.show(null);
 

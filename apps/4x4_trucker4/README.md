@@ -72,3 +72,7 @@ From `outback-haul/`, run `npm install`, then `npm run assets:sync` and `npm run
 Run `npm run validate:phase2` for source-only checks. Optional optimization: run `npm run assets:compress` and `npm run assets:verify`. This writes separate Meshopt/KTX2 variants under `models-optimized/` and `public/models-optimized/`; raw source files remain unchanged. Vehicle node hierarchies are preserved so named wheel nodes continue to work. More details and verification limits are documented in `outback-haul/PHASE2_CHANGELOG.md`.
 
 The uploaded source package does not include third-party model binaries. The first asset-preparation run requires network access to the sources and npm registry. Actual binary compression and browser validation must be run after preparation; do not treat the source ZIP alone as proof that those steps passed.
+
+## Latest environment update — Phase 4
+
+Phase 4 adds lightweight instanced riverbank shrubs, grass/reeds, submerged pebbles, varied river stones and hillside ridge outcrops to Green Valley's River & Ridge route. Decorative detail is reduced in low-quality mode and does not add gameplay colliders. See `PHASE4_CHANGELOG.md` for scope and validation status.

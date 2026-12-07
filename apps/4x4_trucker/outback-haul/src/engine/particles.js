@@ -1,4 +1,5 @@
 import { Sprite, SpriteMaterial, CanvasTexture } from 'three';
+import { asColor } from '../util/color.js';
 
 const POOL = 40;
 
@@ -13,7 +14,7 @@ export class DustParticles {
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, 64, 64);
-    const texture = new CanvasTexture(c);
+    const texture = asColor(new CanvasTexture(c));
 
     this.pool = [];
     for (let i = 0; i < POOL; i++) {

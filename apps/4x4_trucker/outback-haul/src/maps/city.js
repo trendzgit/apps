@@ -1,10 +1,10 @@
 import {
-  Mesh, MeshLambertMaterial, MeshStandardMaterial, MeshBasicMaterial, InstancedMesh, CylinderGeometry, IcosahedronGeometry, BoxGeometry,
-  PlaneGeometry, BufferGeometry, BufferAttribute, CanvasTexture, RepeatWrapping, AdditiveBlending, Object3D, SRGBColorSpace,
+  Mesh, MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, CylinderGeometry, IcosahedronGeometry, BoxGeometry,
+  PlaneGeometry, BufferGeometry, BufferAttribute, CanvasTexture, RepeatWrapping, AdditiveBlending, Object3D,
 } from 'three';
 import { makeRng, lerp } from '../util/math.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
-import { spatiallyTileInstancedMesh, DEFAULT_SCENERY_TILE_SIZE } from './builders/spatialTiles.js';
+import { asColor } from '../util/color.js';
 
 /**
  * MAP 2 - Metro City. A 10x10 block grid, fully procedural (no asset files):
@@ -246,7 +246,7 @@ function canvasTexture(size, draw, { repeat = true, anisotropy = 4 } = {}) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   draw(c.getContext('2d'), size);
-  const t = new CanvasTexture(c);
+  const t = asColor(new CanvasTexture(c));
   if (repeat) t.wrapS = t.wrapT = RepeatWrapping;
   t.anisotropy = anisotropy;
   return t;
@@ -410,11 +410,11 @@ export default {
       m.receiveShadow = true;
       group.add(m);
     };
-    addGround(roads, new MeshStandardMaterial({ map: T.road, roughness: 0.94, metalness: 0.01 }));
-    addGround(junctions, new MeshStandardMaterial({ map: T.plain, roughness: 0.96, metalness: 0 }));
-    addGround(walk, new MeshStandardMaterial({ map: T.concrete, vertexColors: true, roughness: 0.9, metalness: 0.02 }));
-    addGround(turf, new MeshStandardMaterial({ map: T.grass, roughness: 1, metalness: 0 }));
-    addGround(zebra, new MeshStandardMaterial({ color: 0xe8e8e0, roughness: 0.88, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    addGround(roads, new MeshLambertMaterial({ map: T.road }));
+    addGround(junctions, new MeshLambertMaterial({ map: T.plain }));
+    addGround(walk, new MeshLambertMaterial({ map: T.concrete, vertexColors: true }));
+    addGround(turf, new MeshLambertMaterial({ map: T.grass }));
+    addGround(zebra, new MeshLambertMaterial({ color: 0xe8e8e0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
 
     // ---- buildings & landmarks: one merged mesh -----------------------------------------------
     const towers = new MeshBatch();
@@ -426,7 +426,7 @@ export default {
         }
       }
     }
-    const buildingMat = new MeshStandardMaterial({ map: T.facade, vertexColors: true, emissive: 0xffffff, emissiveMap: T.lit, emissiveIntensity: 0, roughness: 0.88, metalness: 0.035 });
+    const buildingMat = new MeshLambertMaterial({ map: T.facade, vertexColors: true, emissive: 0xffffff, emissiveMap: T.lit, emissiveIntensity: 0 });
     const buildings = new Mesh(towers.geometry(), buildingMat);
     buildings.castShadow = buildings.receiveShadow = true;
     group.add(buildings);
@@ -443,20 +443,18 @@ export default {
       colliders.addCircle(t.x, t.z, 0.4 * t.s);
     });
     trunks.castShadow = crowns.castShadow = true;
-    // Split the placeholder tree batches into conservative spatial bounds.
-    // Instance transforms and collision circles remain unchanged; only render submission is culled.
-    spatiallyTileInstancedMesh(group, trunks, DEFAULT_SCENERY_TILE_SIZE, 'city-placeholder-trunks');
-    spatiallyTileInstancedMesh(group, crowns, DEFAULT_SCENERY_TILE_SIZE, 'city-placeholder-crowns');
+    trunks.frustumCulled = crowns.frustumCulled = false;
+    group.add(trunks, crowns);
 
     // Kenney CC0 trees replace the icosphere placeholders (kept as the fallback if the models can't load). Their foliage is
     // minty teal, so it is recoloured to a city-park green and the bark darkened to brown.
     const green = (r, g, b) => ({ leafsGreen: [r, g, b], woodBark: [0.4, 0.27, 0.18] });
     const nk = (name) => `packs/nature-kit/${name}.glb`;
     const treeSpecs = [
-      { id: 'tree-small', file: nk('tree-small'), targetHeight: 5.2, castShadow: true, lod: 'tree', lodDistance: 145, recolor: green(0.3, 0.6, 0.26) },
-      { id: 'tree-default', file: nk('tree-default'), targetHeight: 6.4, castShadow: true, lod: 'tree', lodDistance: 145, recolor: green(0.34, 0.64, 0.26) },
-      { id: 'tree-oak', file: nk('tree-oak'), targetHeight: 7.0, castShadow: true, lod: 'tree', lodDistance: 145, recolor: green(0.26, 0.55, 0.24) },
-      { id: 'tree-fat', file: nk('tree-fat'), targetHeight: 5.8, castShadow: true, lod: 'tree', lodDistance: 145, recolor: green(0.38, 0.66, 0.28) },
+      { id: 'tree-small', file: nk('tree-small'), targetHeight: 5.2, castShadow: true, recolor: green(0.3, 0.6, 0.26) },
+      { id: 'tree-default', file: nk('tree-default'), targetHeight: 6.4, castShadow: true, recolor: green(0.34, 0.64, 0.26) },
+      { id: 'tree-oak', file: nk('tree-oak'), targetHeight: 7.0, castShadow: true, recolor: green(0.26, 0.55, 0.24) },
+      { id: 'tree-fat', file: nk('tree-fat'), targetHeight: 5.8, castShadow: true, recolor: green(0.38, 0.66, 0.28) },
     ];
     const pickRng = makeRng(31);
     const streetModels = ['tree-small', 'tree-default'], parkModels = ['tree-default', 'tree-oak', 'tree-fat', 'tree-small'];
@@ -483,14 +481,15 @@ export default {
       colliders.addCircle(l.x, l.z, 0.22);
     });
     poles.castShadow = true;
-    for (const m of [poles, bulbs, glows]) spatiallyTileInstancedMesh(group, m, DEFAULT_SCENERY_TILE_SIZE, m.name || 'city-lights');
+    for (const m of [poles, bulbs, glows]) m.frustumCulled = false;
+    group.add(poles, bulbs, glows);
 
     return {
       /** windows and street lamps come on at night */
       update(dt, { night }) {
         buildingMat.emissiveIntensity = night * 1.15;
         glowMat.opacity = night * 0.55;
-        bulbMat.color.setRGB(lerp(0.33, 1, night), lerp(0.33, 0.88, night), lerp(0.33, 0.55, night), SRGBColorSpace);
+        bulbMat.color.setRGB(lerp(0.33, 1, night), lerp(0.33, 0.88, night), lerp(0.33, 0.55, night));
       },
     };
   },

@@ -25,7 +25,6 @@ export class VehiclePhysics {
     this.flippedTime = 0;
     this.wasAir = false;
     this.lastVy = 0;
-    this.lowRange = false;
   }
 
   spawn(def, x, y, z, heading) {
@@ -37,7 +36,7 @@ export class VehiclePhysics {
     this.chassis = new CANNON.Body({
       mass: Math.round(def.length * def.width * 160),
       shape: new CANNON.Box(new CANNON.Vec3(def.width * 0.45, 0.3, def.length * 0.45)),
-      angularDamping: def.angularDamping ?? 0.38,
+      angularDamping: 0.45,
     });
     this.chassis.position.set(x, y, z);
     this.chassis.quaternion.setFromEuler(0, heading, 0);
@@ -55,28 +54,20 @@ export class VehiclePhysics {
           directionLocal: new CANNON.Vec3(0, -1, 0),
           axleLocal: new CANNON.Vec3(AXLE_SIGN, 0, 0),
           chassisConnectionPointLocal: new CANNON.Vec3((side * def.width) / 2, 0, end * def.length * def.wheelFactor),
-          // Longer, slightly more compliant travel lets each wheel follow creek rocks
-          // without transmitting every small impact directly into the chassis.
-          suspensionStiffness: def.suspensionStiffness ?? 23,
-          suspensionRestLength: def.suspensionRestLength ?? 0.56,
-          maxSuspensionTravel: def.maxSuspensionTravel ?? 0.5,
-          dampingRelaxation: def.dampingRelaxation ?? 2.6,
-          dampingCompression: def.dampingCompression ?? 3.9,
-          maxSuspensionForce: def.maxSuspensionForce ?? 1e5,
-          frictionSlip: 2.35,
-          rollInfluence: def.rollInfluence ?? 0.035,
+          suspensionStiffness: 24,
+          suspensionRestLength: 0.5,
+          maxSuspensionTravel: 0.4,
+          dampingRelaxation: 2.6,
+          dampingCompression: 4.6,
+          maxSuspensionForce: 1e5,
+          frictionSlip: 2.2,
+          rollInfluence: 0.02,
         });
       }
     }
     this.vehicle.addToWorld(world);
     this.steer = 0;
     this.flippedTime = 0;
-    this.lowRange = false;
-  }
-
-  setLowRange(enabled) {
-    this.lowRange = !!enabled;
-    return this.lowRange;
   }
 
   teleport(x, y, z, heading) {
@@ -119,38 +110,20 @@ export class VehiclePhysics {
 
     let engine = 0;
     let brake = mass * 0.04 * surface.drag; // light engine braking while coasting
-    const offroad = !!surface.offroad;
-    const lowRangeRatio = this.lowRange ? 1.62 : 1;
-    const speedLimit = def.topSpeed * (this.lowRange ? 0.38 : 1);
-    const surfaceTorque = offroad ? 1.16 : 1;
     if (input.th) {
-      const speedFraction = Math.max(0, forwardSpeed) / Math.max(1, speedLimit);
-      engine = Math.max(0, 1 - speedFraction) * mass * def.power * 0.5 * (0.6 + 0.4 * grip) * surfaceTorque * lowRangeRatio;
+      engine = Math.max(0, 1 - forwardSpeed / def.topSpeed) * mass * def.power * 0.5 * (0.6 + 0.4 * grip);
       brake = 0;
     }
     if (input.br) {
       if (forwardSpeed > 1.5) brake = mass * 0.7;
-      else {
-        engine = -mass * def.power * 0.25 * Math.max(0, 1 + forwardSpeed / 12) * (this.lowRange ? 1.42 : 1) * surfaceTorque;
-        brake = 0;
-      }
+      else { engine = -mass * def.power * 0.25 * Math.max(0, 1 + forwardSpeed / 12); brake = 0; }
     }
-
-    // Progressive steering: full response while crawling, less angle as speed rises.
-    // This calms high-speed corrections without making low-speed rock placement sluggish.
-    const steerSpeed = Math.abs(forwardSpeed);
-    const steerT = Math.max(0, Math.min(1, (steerSpeed - 2) / 22));
-    const steerEase = steerT * steerT * (3 - 2 * steerT);
-    const steerRatio = 1 - 0.62 * steerEase;
-    const steerTarget = input.st * def.steering * steerRatio;
-    const steerResponse = 7.5 - 1.8 * steerEase;
-    this.steer += (steerTarget - this.steer) * Math.min(1, steerResponse * dt);
+    this.steer += (input.st * def.steering * Math.max(0.3, 1 - Math.abs(forwardSpeed) / 45) - this.steer) * Math.min(1, 6 * dt);
 
     for (let i = 0; i < 4; i++) {
-      // Every wheel remains driven; low range increases torque, not the top-speed target.
       vehicle.applyEngineForce((ENGINE_SIGN * engine) / 4, i);
       vehicle.setBrake(brake / 4, i);
-      vehicle.wheelInfos[i].frictionSlip = (offroad ? 2.45 : 2.2) * grip * (this.lowRange ? 1.06 : 1);
+      vehicle.wheelInfos[i].frictionSlip = 2.2 * grip;
       if (i & 1) vehicle.setSteeringValue(STEER_SIGN * this.steer, i);
     }
 

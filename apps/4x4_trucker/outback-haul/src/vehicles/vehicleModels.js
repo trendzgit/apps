@@ -1,11 +1,8 @@
 import {
   Group, Mesh, Shape, ExtrudeGeometry, BoxGeometry, TorusGeometry, CylinderGeometry, Box3, Vector3,
-  MeshPhysicalMaterial, MeshStandardMaterial, MeshBasicMaterial,
+  MeshPhongMaterial, MeshBasicMaterial,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { getOptimizedAssetUrl, loadGltfWithFallback } from '../util/modelAssetLoader.js';
 import { lambert } from '../util/materials.js';
 
 /** @returns {{group: Group, wheels: Mesh[], cockpit: Group|null, lamp: any, extOn: boolean|undefined}} */
@@ -24,10 +21,10 @@ function buildDoorRig(parent, def) {
   const cabinZ = def.cabin ? (def.cabin.z || 0) * L : 0;
   const doorLength = Math.max(0.72, Math.min(1.04, cabinLength * 0.38));
   const doorY = def.cabin?.height ? Math.max(0.95, Math.min(1.28, 0.68 + def.cabin.height * 0.25)) : 1.04;
-  const paint = new MeshPhysicalMaterial({ color: def.color, roughness: 0.34, metalness: 0.16, clearcoat: 0.38, clearcoatRoughness: 0.24 });
-  const glass = new MeshPhysicalMaterial({ color: 0x263b49, roughness: 0.2, metalness: 0.08, clearcoat: 0.65, clearcoatRoughness: 0.12 });
-  const trim = new MeshStandardMaterial({ color: 0x171a1d, roughness: 0.82, metalness: 0.02 });
-  const chrome = new MeshStandardMaterial({ color: 0xbcc3c8, roughness: 0.24, metalness: 0.78 });
+  const paint = new MeshPhongMaterial({ color: def.color, shininess: 75, specular: 0x555555 });
+  const glass = new MeshPhongMaterial({ color: 0x263b49, shininess: 105, specular: 0x8095a5 });
+  const trim = new MeshPhongMaterial({ color: 0x171a1d, shininess: 35 });
+  const chrome = new MeshPhongMaterial({ color: 0xbcc3c8, shininess: 90 });
   const doors = {};
   const addDoor = (id, side, hingeZ, length) => {
     const hinge = new Group();
@@ -110,14 +107,11 @@ function buildBoxVehicle(def) {
 function buildDetailedCar(def) {
   const group = new Group();
   const wheels = [];
-  const paintMat = (c) => new MeshPhysicalMaterial({ color: c, roughness: 0.32, metalness: 0.16, clearcoat: 0.42, clearcoatRoughness: 0.22 });
-  const body = paintMat(def.color);
-  const trim = new MeshStandardMaterial({ color: 0x15171a, roughness: 0.78, metalness: 0.03 });
-  const chrome = new MeshStandardMaterial({ color: 0xb9bdc2, roughness: 0.22, metalness: 0.82 });
-  const rubber = new MeshStandardMaterial({ color: 0x101010, roughness: 0.96, metalness: 0 });
-  const glass = new MeshPhysicalMaterial({ color: 0x16222c, roughness: 0.18, metalness: 0.06, clearcoat: 0.72, clearcoatRoughness: 0.1 });
-  const headLight = new MeshBasicMaterial({ color: 0xfff4d6, toneMapped: false });
-  const tailLight = new MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false });
+  const paintMat = (c) => new MeshPhongMaterial({ color: c, shininess: 90, specular: 0x888888 });
+  const body = paintMat(def.color), trim = paintMat(0x15171a), chrome = paintMat(0xb9bdc2), rubber = paintMat(0x101010);
+  const glass = new MeshPhongMaterial({ color: 0x16222c, shininess: 120, specular: 0xaabbcc });
+  const headLight = new MeshBasicMaterial({ color: 0xfff4d6 });
+  const tailLight = new MeshBasicMaterial({ color: 0xff2a1a });
   const box = (w, h, d, m, x, y, z) => addBox(group, w, h, d, m, x, y, z);
 
   const extrude = (profile, depth, material) => {
@@ -168,15 +162,13 @@ function buildDetailedCar(def) {
 }
 
 /**
- * Optional: replace the procedural body with a locally optimized, locally mirrored,
- * or upstream GLB. The procedural body remains visible until the replacement parses.
+ * Optional: replace the procedural body with ./models/<model>.glb if the file exists.
+ * Silently does nothing when it doesn't (404 or parse error).
  */
-const vehicleKtx2ByRenderer = new WeakMap();
-
-export function tryLoadGlb(def, visual, renderer = null) {
-  // Keep procedural geometry visible until a complete local/remote GLB has
-  // parsed successfully. This makes vehicle upgrades progressive and resilient.
-  const localUrl = new URL(`models/${def.model}.glb`, document.baseURI).href;
+export function tryLoadGlb(def, visual) {
+  // A local file wins (fast, works offline, no third-party dependency); `modelUrl` is the remote fallback.
+  const sources = ['./models/' + def.model + '.glb'];
+  if (def.modelUrl) sources.push(def.modelUrl);
 
   const apply = (gltf) => {
     const model = gltf.scene;
@@ -188,6 +180,8 @@ export function tryLoadGlb(def, visual, renderer = null) {
     const wheelNodes = ['wheel_rr', 'wheel_fr', 'wheel_rl', 'wheel_fl'].map((n) => model.getObjectByName(n));
     const hasWheels = wheelNodes.every(Boolean);
 
+    // The Kenney GLBs are complete vehicle models (including their own wheels),
+    // so hide all procedural body/wheel meshes but preserve the independent cockpit.
     const keep = new Set();
     visual.cockpit?.traverse((o) => keep.add(o));
     visual.group.traverse((o) => {
@@ -205,29 +199,9 @@ export function tryLoadGlb(def, visual, renderer = null) {
     }
   };
 
-  const load = async () => {
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    if (renderer) {
-      let ktx2 = vehicleKtx2ByRenderer.get(renderer);
-      if (!ktx2) {
-        ktx2 = new KTX2Loader();
-        ktx2.setTranscoderPath(new URL('basis/', document.baseURI).href);
-        ktx2.detectSupport(renderer);
-        vehicleKtx2ByRenderer.set(renderer, ktx2);
-      }
-      loader.setKTX2Loader(ktx2);
-    }
-
-    const optimized = await getOptimizedAssetUrl(`vehicles/${def.model}.glb`);
-    const sources = [optimized, localUrl, def.modelUrl].filter(Boolean);
-    try {
-      const gltf = await loadGltfWithFallback(loader, sources);
-      if (visual.group.parent) apply(gltf);
-    } catch {
-      // Optional vehicle models never block the game; procedural mesh remains active.
-    }
+  const attempt = (i) => {
+    if (i >= sources.length) return; // nothing found: the procedural body stays
+    new GLTFLoader().load(sources[i], apply, undefined, () => attempt(i + 1));
   };
-  void load();
+  attempt(0);
 }
-
