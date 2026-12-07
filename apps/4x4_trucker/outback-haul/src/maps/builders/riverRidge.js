@@ -1,7 +1,7 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry,
   DodecahedronGeometry, DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh,
-  MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, RingGeometry,
+  MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PlaneGeometry,
   RepeatWrapping, Sprite, SpriteMaterial, Vector3,
 } from 'three';
 import { clamp, smoothstep, makeRng } from '../../util/math.js';
@@ -128,6 +128,68 @@ function makeSplashTexture() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 64, 64);
   return new CanvasTexture(canvas);
+}
+
+function makeWheelWakeTexture() {
+  // A broken, tapered wake rather than a perfect circular ring. The top is the
+  // tyre-contact end; the texture trails away behind the wheel.
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const plume = ctx.createLinearGradient(0, 0, 0, 256);
+  plume.addColorStop(0, 'rgba(208,246,248,0.15)');
+  plume.addColorStop(0.35, 'rgba(188,231,236,0.09)');
+  plume.addColorStop(1, 'rgba(170,219,226,0)');
+  ctx.fillStyle = plume;
+  ctx.beginPath();
+  ctx.moveTo(52, 5);
+  ctx.bezierCurveTo(48, 66, 17, 150, 5, 250);
+  ctx.lineTo(123, 250);
+  ctx.bezierCurveTo(111, 150, 80, 66, 76, 5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Short offset wavelets break up the wake and avoid a repeated target-ring look.
+  for (let i = 0; i < 5; i++) {
+    const y = 36 + i * 43;
+    const spread = 13 + i * 7;
+    const alpha = 0.28 - i * 0.035;
+    ctx.lineWidth = i < 2 ? 2.2 : 1.5;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = `rgba(226,249,249,${alpha})`;
+    ctx.beginPath();
+    ctx.moveTo(64 - spread, y + 3);
+    ctx.bezierCurveTo(64 - spread * 0.45, y - 4, 64 + spread * 0.2, y + 7, 64 + spread, y);
+    ctx.stroke();
+
+    // Leave a deliberate gap in each cross-wake so it reads as broken surface movement.
+    ctx.strokeStyle = `rgba(203,239,242,${alpha * 0.68})`;
+    ctx.beginPath();
+    ctx.moveTo(64 - spread * 1.65, y + 11);
+    ctx.quadraticCurveTo(64 - spread * 1.0, y + 5, 64 - spread * 0.55, y + 10);
+    ctx.moveTo(64 + spread * 0.55, y + 10);
+    ctx.quadraticCurveTo(64 + spread * 1.0, y + 5, 64 + spread * 1.65, y + 11);
+    ctx.stroke();
+  }
+
+  // A few fine, irregular stream lines make the water look disturbed, not foamy.
+  ctx.lineWidth = 1.1;
+  for (let i = 0; i < 7; i++) {
+    const x = 34 + ((i * 19) % 60);
+    const y = 65 + ((i * 31) % 145);
+    ctx.strokeStyle = `rgba(225,248,249,${0.12 + (i % 3) * 0.035})`;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x - 5, y + 13, x + 5, y + 24, x + ((i % 2) ? 3 : -3), y + 38);
+    ctx.stroke();
+  }
+
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = 'srgb';
+  return texture;
 }
 
 function buildRibbon(heightAt, baseHeightAt) {
@@ -445,25 +507,44 @@ function createSplashPool(group) {
     pool.push(sprite);
   }
 
-  // All wheel-contact ripples share one instanced draw call rather than adding a mesh per ripple.
+  // Wheel wakes use one instanced draw call. The broken texture is elongated
+  // behind the tyre, which looks like displaced shallow water rather than rings.
+  const wakeTexture = makeWheelWakeTexture();
   const rippleCount = 8;
   const rippleMesh = new InstancedMesh(
-    new RingGeometry(0.78, 0.9, 24),
-    new MeshBasicMaterial({ color: 0xd7f1ee, transparent: true, opacity: 0.28, depthWrite: false, side: DoubleSide, toneMapped: false }),
+    new PlaneGeometry(1, 1),
+    new MeshBasicMaterial({
+      map: wakeTexture,
+      color: 0xd7f1ee,
+      transparent: true,
+      opacity: 0.52,
+      alphaTest: 0.015,
+      depthWrite: false,
+      side: DoubleSide,
+      toneMapped: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    }),
     rippleCount,
   );
   rippleMesh.frustumCulled = false;
   rippleMesh.renderOrder = 3;
+  rippleMesh.castShadow = false;
+  rippleMesh.receiveShadow = false;
   const dummy = new Object3D();
+  dummy.rotation.order = 'YXZ';
   const rippleTint = new Color();
-  const ripples = Array.from({ length: rippleCount }, () => ({ life: 0, duration: 0.72, size: 1, x: 0, z: 0, y: 0 }));
+  const ripples = Array.from({ length: rippleCount }, () => ({
+    life: 0, duration: 0.58, width: 1.55, length: 2.9,
+    x: 0, z: 0, y: 0, heading: 0,
+  }));
   for (let i = 0; i < rippleCount; i++) {
     dummy.position.set(0, -1000, 0);
     dummy.rotation.set(-Math.PI / 2, 0, 0);
     dummy.scale.setScalar(0);
     dummy.updateMatrix();
     rippleMesh.setMatrixAt(i, dummy.matrix);
-    rippleMesh.setColorAt(i, rippleTint.setRGB(1, 1, 1));
+    rippleMesh.setColorAt(i, rippleTint.setRGB(0, 0, 0));
   }
   rippleMesh.instanceMatrix.needsUpdate = true;
   if (rippleMesh.instanceColor) rippleMesh.instanceColor.needsUpdate = true;
@@ -489,10 +570,13 @@ function createSplashPool(group) {
 
     const ripple = ripples[rippleNext++ % rippleCount];
     ripple.life = ripple.duration;
-    ripple.size = 0.78 + Math.random() * 0.32;
-    ripple.x = x;
-    ripple.z = z;
-    ripple.y = y + 0.035;
+    ripple.heading = Math.atan2(forwardX, forwardZ);
+    ripple.width = 1.35 + Math.random() * 0.38;
+    ripple.length = 2.25 + Math.min(1.1, Math.abs(speed) * 0.055) + Math.random() * 0.35;
+    // Centre the plane slightly ahead of the tyre so its far end trails behind it.
+    ripple.x = x + forwardX * ripple.length * 0.46;
+    ripple.z = z + forwardZ * ripple.length * 0.46;
+    ripple.y = y + 0.022;
   };
 
   return {
@@ -519,7 +603,7 @@ function createSplashPool(group) {
           emitted++;
           if (emitted >= 2) break; // cap to two wheel sprays per pulse for mobile GPU/CPU headroom
         }
-        if (emitted) cooldown = Math.max(0.065, 0.13 - Math.min(0.045, Math.abs(player.v) * 0.0014));
+        if (emitted) cooldown = Math.max(0.16, 0.22 - Math.min(0.045, Math.abs(player.v) * 0.0012));
       }
 
       for (const p of pool) {
@@ -541,13 +625,18 @@ function createSplashPool(group) {
         const ripple = ripples[i];
         if (ripple.life > 0) ripple.life = Math.max(0, ripple.life - dt);
         const fade = ripple.life / ripple.duration;
-        const grow = ripple.size * (1.0 + (1 - fade) * 1.65);
+        const age = 1 - fade;
+        // The wake stretches only along the direction of travel; it never blooms
+        // outward into a large, uniform circle.
+        const width = ripple.width * (0.84 + age * 0.16);
+        const length = ripple.length * (0.72 + age * 0.34);
         dummy.position.set(ripple.x, ripple.y, ripple.z);
-        dummy.rotation.set(-Math.PI / 2, 0, 0);
-        dummy.scale.set(fade > 0 ? grow : 0, fade > 0 ? grow : 0, 1);
+        dummy.rotation.set(-Math.PI / 2, ripple.heading, 0);
+        dummy.scale.set(fade > 0 ? width : 0, fade > 0 ? length : 0, 1);
         dummy.updateMatrix();
         rippleMesh.setMatrixAt(i, dummy.matrix);
-        rippleMesh.setColorAt(i, rippleTint.setRGB(0.42 + fade * 0.58, 0.58 + fade * 0.42, 0.62 + fade * 0.38));
+        const alpha = fade * (0.48 + 0.28 * Math.sin(age * Math.PI));
+        rippleMesh.setColorAt(i, rippleTint.setRGB(alpha, alpha * 1.02, alpha * 1.04));
       }
       rippleMesh.instanceMatrix.needsUpdate = true;
       if (rippleMesh.instanceColor) rippleMesh.instanceColor.needsUpdate = true;
