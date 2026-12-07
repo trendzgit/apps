@@ -17,33 +17,34 @@ export const RIVER_RIDGE_ROUTE = {
 const FORD_Z = -350;
 const RIVER_Z_MIN = -455;
 const RIVER_Z_MAX = -245;
-const RIVER_HALF_WIDTH = 6.4;
+const RIVER_HALF_WIDTH = 6.8;
 const TRAIL_POINTS = [
-  // Approach and shallow ford: keep the crossing straight and easy to read.
+  // Straight, readable approach through the shallow ford.
   [-440, -350], [-416, -350], [-392, -349], [-368, -350], [-344, -350],
   [-320, -350], [-300, -347],
-  // Narrow hillside road: an S-bend followed by two visible switchbacks.
-  [-282, -337], [-265, -322], [-253, -304], [-252, -285],
-  [-266, -270], [-286, -269], [-302, -280], [-307, -297],
-  [-298, -314], [-280, -327], [-260, -340], [-243, -356],
-  [-235, -374], [-244, -391], [-263, -400], [-283, -394],
-  [-294, -378], [-289, -360], [-272, -347], [-251, -342],
+  // Narrow hillside road arranged as three clear traverses with two hairpin turns.
+  // This produces a readable switchback instead of tight circular loops.
+  [-300, -350], [-284, -350], [-264, -350], [-244, -350], [-224, -350], [-207, -350],
+  [-195, -346], [-188, -338], [-190, -330], [-200, -324], [-214, -320],
+  [-234, -320], [-254, -320], [-274, -320], [-290, -320],
+  [-302, -325], [-310, -335], [-312, -347], [-309, -360], [-300, -372], [-286, -382], [-270, -388],
+  [-250, -390], [-230, -390], [-210, -390], [-190, -390], [-178, -386],
 ];
 
 // Meandering centreline; the two sine waves make a broad bend and a smaller counter-bend.
 const riverCenterX = (z) => -330
-  + Math.sin((z - FORD_Z) * 0.018) * 12.5
-  + Math.sin((z - FORD_Z) * 0.046) * 2.4;
+  + Math.sin((z - FORD_Z) * 0.018) * 17
+  + Math.sin((z - FORD_Z) * 0.046) * 4.5;
 const fordDepthFactor = (z) => 0.42 + 0.58 * smoothstep(6, 21, Math.abs(z - FORD_Z));
 const riverDistance = (x, z) => Math.abs(x - riverCenterX(z));
 const riverCut = (x, z) => 0.78 * fordDepthFactor(z) * (1 - smoothstep(2.1, 13.2, riverDistance(x, z)));
-// A gentle 1.2% downhill grade from the upstream end to the downstream bend.
-// The grade feathers into the banks so the water does not appear to float above flat ground.
+// A visible 1.8% downstream grade. It is strongest in the channel and feathers
+// smoothly into both banks so the river sits in the terrain instead of floating.
 const riverGradeAt = (x, z) => {
   const bankFade = 1 - smoothstep(RIVER_HALF_WIDTH + 3, RIVER_HALF_WIDTH + 34, riverDistance(x, z));
   const endFade = smoothstep(RIVER_Z_MIN - 36, RIVER_Z_MIN + 4, z)
     * (1 - smoothstep(RIVER_Z_MAX - 4, RIVER_Z_MAX + 36, z));
-  return -(z - FORD_Z) * 0.012 * bankFade * endFade;
+  return -(z - FORD_Z) * 0.018 * bankFade * endFade;
 };
 const ridgeLift = (x, z) => {
   // Keep both banks at a similar elevation across the river, then let the ridge rise eastward.
@@ -54,14 +55,15 @@ const ridgeLift = (x, z) => {
   if (distance >= 15) softened = distance - 7;
   else if (distance > 7) softened = (distance - 7) * smoothstep(7, 15, distance);
   const hillX = cx + Math.sign(offset) * softened;
-  const dx = (hillX + 215) / 235;
-  const dz = (z + 350) / 200;
+  // A more defined ridge gives the switchbacks a real climb, rather than a nearly flat loop.
+  const dx = (hillX + 215) / 180;
+  const dz = (z + 350) / 150;
   const r2 = dx * dx + dz * dz;
-  return 14 * Math.pow(Math.max(0, 1 - r2), 1.4);
+  return 24 * Math.pow(Math.max(0, 1 - r2), 1.45);
 };
 
 const curve = new CatmullRomCurve3(TRAIL_POINTS.map(([x, z]) => new Vector3(x, 0, z)), false, 'centripetal');
-const trailSamples = curve.getPoints(120);
+const trailSamples = curve.getPoints(220);
 function segmentDistance(x, z, a, b) {
   const dx = b.x - a.x, dz = b.z - a.z;
   const len2 = dx * dx + dz * dz;
@@ -117,23 +119,43 @@ function makeTrailTexture() {
 
 function makeFlowTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
+  canvas.width = 256;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, 256, 256);
-  for (let i = 0; i < 42; i++) {
-    const y = (i * 41) % 256;
-    const x = (i * 29) % 256;
-    const alpha = 0.15 + (i % 4) * 0.045;
-    ctx.strokeStyle = `rgba(221,250,250,${alpha})`;
-    ctx.lineWidth = 1 + (i % 3) * 0.55;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Long, broken highlights run with the river current. Transparent gaps leave
+  // the blue water body visible beneath this separate flow layer.
+  for (let i = 0; i < 72; i++) {
+    const x = (i * 71) % 256;
+    const y = (i * 97) % 512;
+    const length = 24 + (i % 7) * 13;
+    const bend = ((i % 5) - 2) * 5;
+    const alpha = 0.18 + (i % 4) * 0.075;
+    ctx.strokeStyle = `rgba(226,250,250,${alpha})`;
+    ctx.lineWidth = 1 + (i % 4) * 0.55;
+    ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.bezierCurveTo(x + 8, y - 9, x - 7, y + 9, x + 4, y + 28 + (i % 5) * 4);
+    ctx.bezierCurveTo(x + bend, y + length * 0.28, x - bend * 0.65, y + length * 0.68, x + bend * 0.35, y + length);
     ctx.stroke();
   }
+
+  // Short foam streaks cluster at irregular intervals, suggesting shallow riffles.
+  for (let i = 0; i < 28; i++) {
+    const x = (i * 113 + 23) % 256;
+    const y = (i * 67 + 31) % 512;
+    ctx.strokeStyle = `rgba(244,255,255,${0.16 + (i % 3) * 0.07})`;
+    ctx.lineWidth = 1.4 + (i % 2) * 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x - 5, y);
+    ctx.quadraticCurveTo(x + 2, y + 3, x + 8, y + 1);
+    ctx.stroke();
+  }
+
   const tex = new CanvasTexture(canvas);
   tex.wrapS = tex.wrapT = RepeatWrapping;
-  tex.repeat.set(1, 1);
+  tex.repeat.set(1.4, 1);
   tex.colorSpace = 'srgb';
   return tex;
 }
@@ -152,59 +174,56 @@ function makeSplashTexture() {
 }
 
 function makeWheelWakeTexture() {
-  // A visible but restrained wake: narrow turbulent streaks and broken wavelets.
-  // It is deliberately asymmetric and tapered, never a concentric ring.
+  // A short, broken wake that trails behind one tyre. It is not a complete ring.
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.clearRect(0, 0, 128, 256);
 
   const plume = ctx.createLinearGradient(0, 0, 0, 256);
-  plume.addColorStop(0, 'rgba(202,241,242,0.24)');
-  plume.addColorStop(0.24, 'rgba(186,228,232,0.17)');
-  plume.addColorStop(0.7, 'rgba(170,218,224,0.08)');
+  plume.addColorStop(0, 'rgba(214,248,249,0.36)');
+  plume.addColorStop(0.22, 'rgba(192,235,239,0.24)');
+  plume.addColorStop(0.68, 'rgba(172,221,228,0.10)');
   plume.addColorStop(1, 'rgba(170,218,224,0)');
   ctx.fillStyle = plume;
   ctx.beginPath();
-  ctx.moveTo(57, 4);
-  ctx.bezierCurveTo(51, 48, 24, 126, 9, 250);
-  ctx.lineTo(116, 250);
-  ctx.bezierCurveTo(100, 142, 76, 55, 70, 4);
+  ctx.moveTo(59, 3);
+  ctx.bezierCurveTo(48, 55, 28, 142, 13, 252);
+  ctx.lineTo(112, 252);
+  ctx.bezierCurveTo(99, 146, 79, 54, 69, 3);
   ctx.closePath();
   ctx.fill();
 
-  // Broken, irregular side waves. Vary the offsets to avoid a repeated target pattern.
-  for (let i = 0; i < 6; i++) {
-    const y = 29 + i * 36;
-    const spread = 11 + i * 6;
-    const alpha = 0.34 - i * 0.035;
-    ctx.lineWidth = i < 2 ? 2.4 : 1.65;
+  // Broken side wavelets, staggered so adjacent tyres don't create matching rings.
+  for (let i = 0; i < 7; i++) {
+    const y = 24 + i * 31;
+    const spread = 10 + i * 5.4;
+    const alpha = 0.48 - i * 0.045;
+    ctx.lineWidth = i < 2 ? 2.8 : 1.8;
     ctx.lineCap = 'round';
-    ctx.strokeStyle = `rgba(232,250,249,${alpha})`;
+    ctx.strokeStyle = `rgba(241,255,255,${alpha})`;
     ctx.beginPath();
     ctx.moveTo(64 - spread, y + 4);
-    ctx.quadraticCurveTo(64 - spread * 0.28, y - 5 + (i % 2) * 4, 64 + spread, y + 1);
+    ctx.quadraticCurveTo(64 - spread * 0.22, y - 4 + (i % 2) * 5, 64 + spread, y + 2);
     ctx.stroke();
-
-    ctx.strokeStyle = `rgba(191,231,234,${alpha * 0.76})`;
+    ctx.strokeStyle = `rgba(190,236,239,${alpha * 0.72})`;
     ctx.beginPath();
-    ctx.moveTo(64 - spread * 1.55, y + 12);
-    ctx.quadraticCurveTo(64 - spread * 0.92, y + 6, 64 - spread * 0.5, y + 10);
-    ctx.moveTo(64 + spread * 0.42, y + 12);
-    ctx.quadraticCurveTo(64 + spread * 1.02, y + 6, 64 + spread * 1.55, y + 10);
+    ctx.moveTo(64 - spread * 1.45, y + 12);
+    ctx.lineTo(64 - spread * 0.62, y + 10);
+    ctx.moveTo(64 + spread * 0.55, y + 13);
+    ctx.lineTo(64 + spread * 1.5, y + 9);
     ctx.stroke();
   }
 
-  // Fine trailing streaks sit behind the main disturbance and fade quickly.
-  for (let i = 0; i < 9; i++) {
-    const x = 28 + ((i * 17) % 72);
-    const y = 66 + ((i * 27) % 150);
-    ctx.strokeStyle = `rgba(224,247,247,${0.15 + (i % 3) * 0.035})`;
-    ctx.lineWidth = 1 + (i % 2) * 0.45;
+  for (let i = 0; i < 10; i++) {
+    const x = 24 + ((i * 19) % 80);
+    const y = 70 + ((i * 23) % 150);
+    ctx.strokeStyle = `rgba(230,250,251,${0.20 + (i % 3) * 0.045})`;
+    ctx.lineWidth = 1.2 + (i % 2) * 0.5;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.bezierCurveTo(x - 4, y + 10, x + 5, y + 21, x + ((i % 2) ? 3 : -3), y + 34);
+    ctx.quadraticCurveTo(x + (i % 2 ? 5 : -5), y + 15, x + (i % 3 - 1) * 3, y + 34);
     ctx.stroke();
   }
 
@@ -213,11 +232,8 @@ function makeWheelWakeTexture() {
   return texture;
 }
 
-function buildRibbon(heightAt, baseHeightAt) {
-  const segments = 150;
-  // A narrower 4.8 m dirt track makes the hillside switchbacks feel like a trail,
-  // while retaining enough room for the current 4x4 vehicle.
-  const halfWidth = 2.4;
+function buildRibbon(heightAt, baseHeightAt, halfWidth = 2.35, dryLift = 0.075) {
+  const segments = 220;
   const positions = new Float32Array((segments + 1) * 2 * 3);
   const uvs = new Float32Array((segments + 1) * 2 * 2);
   const indices = [];
@@ -232,15 +248,14 @@ function buildRibbon(heightAt, baseHeightAt) {
       const z = p.z + nz * halfWidth * sign;
       const k = (i * 2 + side) * 3;
       positions[k] = x;
-      // Keep the ford visibly submerged: the trail bed sits just below the water surface,
-      // while the dry hillside section stays slightly proud of the terrain.
+      // Both shoulder and driving surface dip below the water at the ford.
       positions[k + 1] = riverRidgeWaterAt(x, z)
-        ? riverRidgeWaterHeight(baseHeightAt, x, z) - 0.04
-        : heightAt(x, z) + 0.08;
+        ? riverRidgeWaterHeight(baseHeightAt, x, z) - 0.055
+        : heightAt(x, z) + dryLift;
       positions[k + 2] = z;
       const uv = (i * 2 + side) * 2;
       uvs[uv] = side;
-      uvs[uv + 1] = t * 22;
+      uvs[uv + 1] = t * 24;
     }
     if (i < segments) {
       const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
@@ -256,10 +271,12 @@ function buildRibbon(heightAt, baseHeightAt) {
 }
 
 function buildWaterGeometry(baseHeightAt) {
-  const segments = 150;
-  const across = 8;
-  const positions = new Float32Array((segments + 1) * (across + 1) * 3);
-  const uvs = new Float32Array((segments + 1) * (across + 1) * 2);
+  const segments = 180;
+  const across = 10;
+  const row = across + 1;
+  const positions = new Float32Array((segments + 1) * row * 3);
+  const baseY = new Float32Array((segments + 1) * row);
+  const uvs = new Float32Array((segments + 1) * row * 2);
   const indices = [];
   for (let i = 0; i <= segments; i++) {
     const t = i / segments;
@@ -267,19 +284,21 @@ function buildWaterGeometry(baseHeightAt) {
     const cx = riverCenterX(z);
     for (let j = 0; j <= across; j++) {
       const u = j / across;
-      const x = cx + (u * 2 - 1) * (RIVER_HALF_WIDTH + 0.5);
+      const x = cx + (u * 2 - 1) * (RIVER_HALF_WIDTH + 0.35);
       const y = riverRidgeWaterHeight(baseHeightAt, x, z) + 0.025;
-      const k = (i * (across + 1) + j) * 3;
+      const index = i * row + j;
+      const k = index * 3;
       positions[k] = x;
-      positions[k + 1] = y + Math.sin(t * 44 + u * 13) * 0.012;
+      positions[k + 1] = y;
       positions[k + 2] = z;
-      const uv = (i * (across + 1) + j) * 2;
+      baseY[index] = y;
+      const uv = index * 2;
       uvs[uv] = u;
       uvs[uv + 1] = t * 18;
       if (i < segments && j < across) {
-        const a = i * (across + 1) + j;
+        const a = index;
         const b = a + 1;
-        const c = a + across + 1;
+        const c = a + row;
         const d = c + 1;
         indices.push(a, c, b, b, c, d);
       }
@@ -289,8 +308,31 @@ function buildWaterGeometry(baseHeightAt) {
   geo.setAttribute('position', new BufferAttribute(positions, 3));
   geo.setAttribute('uv', new BufferAttribute(uvs, 2));
   geo.setIndex(indices);
+  geo.userData.baseY = baseY;
+  geo.userData.flowSegments = segments;
+  geo.userData.flowAcross = across;
   geo.computeVertexNormals();
   return geo;
+}
+
+function animateWaterSurface(geometry, flow) {
+  const position = geometry.attributes.position;
+  const baseY = geometry.userData.baseY;
+  const segments = geometry.userData.flowSegments;
+  const across = geometry.userData.flowAcross;
+  const row = across + 1;
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    for (let j = 0; j <= across; j++) {
+      const u = j / across;
+      const index = i * row + j;
+      const waveA = Math.sin(t * 48 - flow * 8 + u * 4.2) * 0.018;
+      const waveB = Math.sin(t * 83 - flow * 12 - u * 6.5) * 0.008;
+      position.setY(index, baseY[index] + waveA + waveB);
+    }
+  }
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
 }
 
 function addRiverRocks(group, heightAt, low) {
@@ -519,13 +561,14 @@ function addFordRockObstacles(group, baseHeightAt, physics) {
 }
 
 function createSplashPool(group, low = false) {
-  const texture = low ? null : makeSplashTexture();
+  const texture = makeSplashTexture();
   const pool = [];
-  const splashCount = low ? 0 : 12;
+  // Keep a tiny splash pool on low-quality phones; only reduce particle count.
+  const splashCount = low ? 4 : 12;
   for (let i = 0; i < splashCount; i++) {
     const sprite = new Sprite(new SpriteMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0, color: 0xe1f8fb }));
     sprite.visible = false;
-    sprite.renderOrder = 4;
+    sprite.renderOrder = 5;
     sprite.userData = { life: 0, vy: 0, vx: 0, vz: 0, size: 0 };
     group.add(sprite);
     pool.push(sprite);
@@ -534,7 +577,7 @@ function createSplashPool(group, low = false) {
   // Wheel wakes use one instanced draw call. The broken texture is elongated
   // behind the tyre, which looks like displaced shallow water rather than rings.
   const wakeTexture = makeWheelWakeTexture();
-  // Keep a small wake batch active even in low-quality mode; sprites are omitted there.
+  // Keep a small wake batch active in low-quality mode; the splash pool is also reduced, not removed.
   const rippleCount = low ? 4 : 8;
   const rippleMesh = new InstancedMesh(
     new PlaneGeometry(1, 1),
@@ -542,7 +585,7 @@ function createSplashPool(group, low = false) {
       map: wakeTexture,
       color: 0xd7f1ee,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.88,
       alphaTest: 0.006,
       depthWrite: false,
       side: DoubleSide,
@@ -553,14 +596,14 @@ function createSplashPool(group, low = false) {
     rippleCount,
   );
   rippleMesh.frustumCulled = false;
-  rippleMesh.renderOrder = 3;
+  rippleMesh.renderOrder = 4;
   rippleMesh.castShadow = false;
   rippleMesh.receiveShadow = false;
   const dummy = new Object3D();
   dummy.rotation.order = 'YXZ';
   const rippleTint = new Color();
   const ripples = Array.from({ length: rippleCount }, () => ({
-    life: 0, duration: 0.78, width: 1.45, length: 3.1,
+    life: 0, duration: 0.82, width: 1.5, length: 3.2,
     x: 0, z: 0, y: 0, heading: 0,
   }));
   for (let i = 0; i < rippleCount; i++) {
@@ -589,7 +632,8 @@ function createSplashPool(group, low = false) {
       u.vx = rightX * outward - forwardX * direction * (0.32 + Math.random() * 0.3);
       u.vz = rightZ * outward - forwardZ * direction * (0.32 + Math.random() * 0.3);
       u.size = 0.3 + Math.random() * 0.32;
-      p.position.set(x, y + 0.07, z);
+      // Keep spray above both the water body and the animated flow overlay.
+      p.position.set(x, y + 0.17, z);
       p.scale.set(u.size, u.size * 1.25, 1);
       p.material.opacity = 0.62;
       p.visible = true;
@@ -598,13 +642,13 @@ function createSplashPool(group, low = false) {
     const ripple = ripples[rippleNext++ % rippleCount];
     ripple.life = ripple.duration;
     ripple.heading = Math.atan2(forwardX, forwardZ);
-    ripple.width = 1.45 + Math.random() * 0.48;
-    ripple.length = 2.8 + Math.min(1.25, Math.abs(speed) * 0.07) + Math.random() * 0.45;
+    ripple.width = 1.25 + Math.random() * 0.5;
+    ripple.length = 2.6 + Math.min(1.3, Math.abs(speed) * 0.075) + Math.random() * 0.55;
     // Centre the plane slightly ahead of the tyre so its far end trails behind it.
     ripple.x = x + forwardX * ripple.length * 0.46;
     ripple.z = z + forwardZ * ripple.length * 0.46;
     // Sit safely above the animated water surface to avoid depth/ z-fighting.
-    ripple.y = y + 0.065;
+    ripple.y = y + 0.145;
   };
 
   return {
@@ -612,10 +656,9 @@ function createSplashPool(group, low = false) {
       cooldown -= dt;
       const player = env.player;
       const vehicle = env.vehicle;
-      // player.v is m/s; the previous 1.0 m/s threshold suppressed wakes at
-      // walking/crawling speeds (for example, 2 km/h). Keep wakes visible at slow 4L speed.
+      // player.v is m/s. A low threshold keeps splashes and wakes visible during slow 4L crawling.
       const speed = Math.abs(player?.v || 0);
-      if (player && env.gameMode === 'vehicle' && speed > 0.12 && cooldown <= 0) {
+      if (player && env.gameMode === 'vehicle' && speed > 0.07 && cooldown <= 0) {
         const h = player.h || 0;
         const forwardX = Math.sin(h), forwardZ = Math.cos(h);
         const rightX = Math.cos(h), rightZ = -Math.sin(h);
@@ -634,7 +677,7 @@ function createSplashPool(group, low = false) {
           emitted++;
           if (emitted >= 2) break; // cap to two wheel sprays per pulse for mobile GPU/CPU headroom
         }
-        if (emitted) cooldown = Math.max(0.14, 0.20 - Math.min(0.05, speed * 0.0015));
+        if (emitted) cooldown = Math.max(0.12, 0.18 - Math.min(0.045, speed * 0.0015));
       }
 
       for (const p of pool) {
@@ -678,30 +721,57 @@ function createSplashPool(group, low = false) {
 
 export function buildRiverRidge({ group, baseHeightAt, heightAt, low, physics }) {
   const trailTexture = makeTrailTexture();
-  const trail = new Mesh(buildRibbon(heightAt, baseHeightAt), new MeshStandardMaterial({
-    color: 0xc3ad8a, map: trailTexture, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1,
+
+  // A compact gravel shoulder makes the narrow hillside road read clearly against the slope.
+  const shoulder = new Mesh(buildRibbon(heightAt, baseHeightAt, 3.05, 0.035), new MeshStandardMaterial({
+    color: 0x81745f, map: trailTexture, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1,
+  }));
+  shoulder.receiveShadow = true;
+  shoulder.castShadow = false;
+  group.add(shoulder);
+
+  const trail = new Mesh(buildRibbon(heightAt, baseHeightAt, 2.35, 0.085), new MeshStandardMaterial({
+    color: 0xb99a70, map: trailTexture, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2,
   }));
   trail.receiveShadow = true;
   trail.castShadow = false;
   group.add(trail);
 
-  const flowTexture = makeFlowTexture();
-  const water = new Mesh(buildWaterGeometry(baseHeightAt), new MeshPhysicalMaterial({
-    color: 0x8bc5cc,
-    map: flowTexture,
+  const waterGeometry = buildWaterGeometry(baseHeightAt);
+  // The water body has its own visible blue material. The animated flow texture is
+  // a separate transparent overlay; a transparent texture must never be the water base.
+  const water = new Mesh(waterGeometry, new MeshPhysicalMaterial({
+    color: 0x64afbd,
     transparent: true,
-    opacity: 0.50,
-    roughness: 0.34,
-    metalness: 0.01,
-    clearcoat: 0.30,
-    clearcoatRoughness: 0.32,
+    opacity: 0.76,
+    roughness: 0.24,
+    metalness: 0.015,
+    clearcoat: 0.48,
+    clearcoatRoughness: 0.2,
     side: DoubleSide,
     depthWrite: false,
   }));
   water.renderOrder = 2;
   water.castShadow = false;
-  water.receiveShadow = true;
+  water.receiveShadow = false;
   group.add(water);
+
+  const flowTexture = makeFlowTexture();
+  const flowOverlay = new Mesh(waterGeometry, new MeshBasicMaterial({
+    map: flowTexture,
+    color: 0xe3fbff,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    side: DoubleSide,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  }));
+  flowOverlay.position.y = 0.045;
+  flowOverlay.renderOrder = 3;
+  flowOverlay.frustumCulled = false;
+  group.add(flowOverlay);
 
   addRiverRocks(group, heightAt, low);
   addRiverbankDetails(group, heightAt, low);
@@ -711,9 +781,10 @@ export function buildRiverRidge({ group, baseHeightAt, heightAt, low, physics })
   let flow = 0;
   return {
     update(dt, env) {
-      // Texture coordinates run along the river's upstream-to-downstream axis.
-      flow = (flow - dt * 0.085 + 1) % 1;
+      // UV scroll and subtle vertex movement follow the same downstream direction.
+      flow = (flow - dt * 0.18 + 1) % 1;
       flowTexture.offset.y = flow;
+      animateWaterSurface(waterGeometry, flow);
       splashes?.update(dt, env, riverRidgeWaterAt, (x, z) => riverRidgeWaterHeight(baseHeightAt, x, z));
     },
   };

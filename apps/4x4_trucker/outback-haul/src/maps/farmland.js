@@ -112,7 +112,7 @@ export default {
   routes: [RIVER_RIDGE_ROUTE],
   size: SIZE,
   bound: 480,
-  physicsDivisions: 200,
+  physicsDivisions: 240,
   spawn: { x: 0, z: -14, h: 0, name: 'Maple Farm' },
   locations: FARMS,
   economy: { minDistance: 130, distancePerLevel: 45, maxDistance: 520 },
@@ -140,7 +140,7 @@ export default {
 
     const tex = createGroundTexture(rng);
     const ground = new Mesh(
-      createTerrainGeometry({ size: SIZE, segments: 200, heightAt, colorAt: terrainColor }),
+      createTerrainGeometry({ size: SIZE, segments: 240, heightAt, colorAt: terrainColor }),
       new MeshStandardMaterial({ vertexColors: true, map: tex, bumpMap: low ? null : tex, bumpScale: 0.8, roughness: 1, metalness: 0 }),
     );
     ground.receiveShadow = true;
