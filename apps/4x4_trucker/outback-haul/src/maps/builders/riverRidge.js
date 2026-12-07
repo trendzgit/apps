@@ -19,16 +19,32 @@ const RIVER_Z_MIN = -455;
 const RIVER_Z_MAX = -245;
 const RIVER_HALF_WIDTH = 6.4;
 const TRAIL_POINTS = [
-  [-440, -350], [-415, -350], [-390, -348], [-365, -350], [-344, -350],
-  [-319, -350], [-292, -350], [-270, -340], [-252, -322],
-  [-232, -308], [-214, -310], [-198, -326], [-187, -347],
-  [-179, -368], [-190, -386], [-211, -397],
+  // Approach and shallow ford: keep the crossing straight and easy to read.
+  [-440, -350], [-416, -350], [-392, -349], [-368, -350], [-344, -350],
+  [-320, -350], [-300, -347],
+  // Narrow hillside road: an S-bend followed by two visible switchbacks.
+  [-282, -337], [-265, -322], [-253, -304], [-252, -285],
+  [-266, -270], [-286, -269], [-302, -280], [-307, -297],
+  [-298, -314], [-280, -327], [-260, -340], [-243, -356],
+  [-235, -374], [-244, -391], [-263, -400], [-283, -394],
+  [-294, -378], [-289, -360], [-272, -347], [-251, -342],
 ];
 
-const riverCenterX = (z) => -330 + Math.sin((z - FORD_Z) * 0.025) * 3.5;
+// Meandering centreline; the two sine waves make a broad bend and a smaller counter-bend.
+const riverCenterX = (z) => -330
+  + Math.sin((z - FORD_Z) * 0.018) * 12.5
+  + Math.sin((z - FORD_Z) * 0.046) * 2.4;
 const fordDepthFactor = (z) => 0.42 + 0.58 * smoothstep(6, 21, Math.abs(z - FORD_Z));
 const riverDistance = (x, z) => Math.abs(x - riverCenterX(z));
 const riverCut = (x, z) => 0.78 * fordDepthFactor(z) * (1 - smoothstep(2.1, 13.2, riverDistance(x, z)));
+// A gentle 1.2% downhill grade from the upstream end to the downstream bend.
+// The grade feathers into the banks so the water does not appear to float above flat ground.
+const riverGradeAt = (x, z) => {
+  const bankFade = 1 - smoothstep(RIVER_HALF_WIDTH + 3, RIVER_HALF_WIDTH + 34, riverDistance(x, z));
+  const endFade = smoothstep(RIVER_Z_MIN - 36, RIVER_Z_MIN + 4, z)
+    * (1 - smoothstep(RIVER_Z_MAX - 4, RIVER_Z_MAX + 36, z));
+  return -(z - FORD_Z) * 0.012 * bankFade * endFade;
+};
 const ridgeLift = (x, z) => {
   // Keep both banks at a similar elevation across the river, then let the ridge rise eastward.
   const cx = riverCenterX(z);
@@ -45,7 +61,7 @@ const ridgeLift = (x, z) => {
 };
 
 const curve = new CatmullRomCurve3(TRAIL_POINTS.map(([x, z]) => new Vector3(x, 0, z)), false, 'centripetal');
-const trailSamples = curve.getPoints(72);
+const trailSamples = curve.getPoints(120);
 function segmentDistance(x, z, a, b) {
   const dx = b.x - a.x, dz = b.z - a.z;
   const len2 = dx * dx + dz * dz;
@@ -60,12 +76,15 @@ export function riverRidgeTrailDistance(x, z) {
 export function riverRidgeWaterAt(x, z) {
   return z >= RIVER_Z_MIN && z <= RIVER_Z_MAX && riverDistance(x, z) <= RIVER_HALF_WIDTH;
 }
+export function riverRidgeRiverDistance(x, z) {
+  return riverDistance(x, z);
+}
 export function riverRidgeHeight(baseHeightAt, x, z) {
-  return baseHeightAt(x, z) + ridgeLift(x, z) - riverCut(x, z);
+  return baseHeightAt(x, z) + ridgeLift(x, z) + riverGradeAt(x, z) - riverCut(x, z);
 }
 export function riverRidgeWaterHeight(baseHeightAt, x, z) {
   const cx = riverCenterX(z);
-  return baseHeightAt(x, z) + ridgeLift(cx, z) - 0.40 * fordDepthFactor(z);
+  return baseHeightAt(x, z) + ridgeLift(cx, z) + riverGradeAt(cx, z) - 0.40 * fordDepthFactor(z);
 }
 export function riverRidgeMinimapColor(baseColor, x, z) {
   if (riverRidgeWaterAt(x, z)) return [78 / 255, 151 / 255, 166 / 255];
@@ -101,13 +120,15 @@ function makeFlowTexture() {
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, 256, 256);
-  for (let i = 0; i < 34; i++) {
-    const y = (i * 47) % 256;
-    ctx.strokeStyle = `rgba(221,250,250,${0.12 + (i % 4) * 0.055})`;
-    ctx.lineWidth = 1 + (i % 3) * 0.45;
+  for (let i = 0; i < 42; i++) {
+    const y = (i * 41) % 256;
+    const x = (i * 29) % 256;
+    const alpha = 0.15 + (i % 4) * 0.045;
+    ctx.strokeStyle = `rgba(221,250,250,${alpha})`;
+    ctx.lineWidth = 1 + (i % 3) * 0.55;
     ctx.beginPath();
-    ctx.moveTo((i * 29) % 256, y);
-    ctx.bezierCurveTo((i * 29 + 24) % 256, y - 5, (i * 29 + 52) % 256, y + 6, (i * 29 + 88) % 256, y + 1);
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x + 8, y - 9, x - 7, y + 9, x + 4, y + 28 + (i % 5) * 4);
     ctx.stroke();
   }
   const tex = new CanvasTexture(canvas);
@@ -131,8 +152,8 @@ function makeSplashTexture() {
 }
 
 function makeWheelWakeTexture() {
-  // A broken, tapered wake rather than a perfect circular ring. The top is the
-  // tyre-contact end; the texture trails away behind the wheel.
+  // A visible but restrained wake: narrow turbulent streaks and broken wavelets.
+  // It is deliberately asymmetric and tapered, never a concentric ring.
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 256;
@@ -140,50 +161,50 @@ function makeWheelWakeTexture() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   const plume = ctx.createLinearGradient(0, 0, 0, 256);
-  plume.addColorStop(0, 'rgba(208,246,248,0.15)');
-  plume.addColorStop(0.35, 'rgba(188,231,236,0.09)');
-  plume.addColorStop(1, 'rgba(170,219,226,0)');
+  plume.addColorStop(0, 'rgba(202,241,242,0.24)');
+  plume.addColorStop(0.24, 'rgba(186,228,232,0.17)');
+  plume.addColorStop(0.7, 'rgba(170,218,224,0.08)');
+  plume.addColorStop(1, 'rgba(170,218,224,0)');
   ctx.fillStyle = plume;
   ctx.beginPath();
-  ctx.moveTo(52, 5);
-  ctx.bezierCurveTo(48, 66, 17, 150, 5, 250);
-  ctx.lineTo(123, 250);
-  ctx.bezierCurveTo(111, 150, 80, 66, 76, 5);
+  ctx.moveTo(57, 4);
+  ctx.bezierCurveTo(51, 48, 24, 126, 9, 250);
+  ctx.lineTo(116, 250);
+  ctx.bezierCurveTo(100, 142, 76, 55, 70, 4);
   ctx.closePath();
   ctx.fill();
 
-  // Short offset wavelets break up the wake and avoid a repeated target-ring look.
-  for (let i = 0; i < 5; i++) {
-    const y = 36 + i * 43;
-    const spread = 13 + i * 7;
-    const alpha = 0.28 - i * 0.035;
-    ctx.lineWidth = i < 2 ? 2.2 : 1.5;
+  // Broken, irregular side waves. Vary the offsets to avoid a repeated target pattern.
+  for (let i = 0; i < 6; i++) {
+    const y = 29 + i * 36;
+    const spread = 11 + i * 6;
+    const alpha = 0.34 - i * 0.035;
+    ctx.lineWidth = i < 2 ? 2.4 : 1.65;
     ctx.lineCap = 'round';
-    ctx.strokeStyle = `rgba(226,249,249,${alpha})`;
+    ctx.strokeStyle = `rgba(232,250,249,${alpha})`;
     ctx.beginPath();
-    ctx.moveTo(64 - spread, y + 3);
-    ctx.bezierCurveTo(64 - spread * 0.45, y - 4, 64 + spread * 0.2, y + 7, 64 + spread, y);
+    ctx.moveTo(64 - spread, y + 4);
+    ctx.quadraticCurveTo(64 - spread * 0.28, y - 5 + (i % 2) * 4, 64 + spread, y + 1);
     ctx.stroke();
 
-    // Leave a deliberate gap in each cross-wake so it reads as broken surface movement.
-    ctx.strokeStyle = `rgba(203,239,242,${alpha * 0.68})`;
+    ctx.strokeStyle = `rgba(191,231,234,${alpha * 0.76})`;
     ctx.beginPath();
-    ctx.moveTo(64 - spread * 1.65, y + 11);
-    ctx.quadraticCurveTo(64 - spread * 1.0, y + 5, 64 - spread * 0.55, y + 10);
-    ctx.moveTo(64 + spread * 0.55, y + 10);
-    ctx.quadraticCurveTo(64 + spread * 1.0, y + 5, 64 + spread * 1.65, y + 11);
+    ctx.moveTo(64 - spread * 1.55, y + 12);
+    ctx.quadraticCurveTo(64 - spread * 0.92, y + 6, 64 - spread * 0.5, y + 10);
+    ctx.moveTo(64 + spread * 0.42, y + 12);
+    ctx.quadraticCurveTo(64 + spread * 1.02, y + 6, 64 + spread * 1.55, y + 10);
     ctx.stroke();
   }
 
-  // A few fine, irregular stream lines make the water look disturbed, not foamy.
-  ctx.lineWidth = 1.1;
-  for (let i = 0; i < 7; i++) {
-    const x = 34 + ((i * 19) % 60);
-    const y = 65 + ((i * 31) % 145);
-    ctx.strokeStyle = `rgba(225,248,249,${0.12 + (i % 3) * 0.035})`;
+  // Fine trailing streaks sit behind the main disturbance and fade quickly.
+  for (let i = 0; i < 9; i++) {
+    const x = 28 + ((i * 17) % 72);
+    const y = 66 + ((i * 27) % 150);
+    ctx.strokeStyle = `rgba(224,247,247,${0.15 + (i % 3) * 0.035})`;
+    ctx.lineWidth = 1 + (i % 2) * 0.45;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.bezierCurveTo(x - 5, y + 13, x + 5, y + 24, x + ((i % 2) ? 3 : -3), y + 38);
+    ctx.bezierCurveTo(x - 4, y + 10, x + 5, y + 21, x + ((i % 2) ? 3 : -3), y + 34);
     ctx.stroke();
   }
 
@@ -194,7 +215,9 @@ function makeWheelWakeTexture() {
 
 function buildRibbon(heightAt, baseHeightAt) {
   const segments = 150;
-  const halfWidth = 3.2;
+  // A narrower 4.8 m dirt track makes the hillside switchbacks feel like a trail,
+  // while retaining enough room for the current 4x4 vehicle.
+  const halfWidth = 2.4;
   const positions = new Float32Array((segments + 1) * 2 * 3);
   const uvs = new Float32Array((segments + 1) * 2 * 2);
   const indices = [];
@@ -495,10 +518,11 @@ function addFordRockObstacles(group, baseHeightAt, physics) {
   group.add(mesh);
 }
 
-function createSplashPool(group) {
-  const texture = makeSplashTexture();
+function createSplashPool(group, low = false) {
+  const texture = low ? null : makeSplashTexture();
   const pool = [];
-  for (let i = 0; i < 12; i++) {
+  const splashCount = low ? 0 : 12;
+  for (let i = 0; i < splashCount; i++) {
     const sprite = new Sprite(new SpriteMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0, color: 0xe1f8fb }));
     sprite.visible = false;
     sprite.renderOrder = 4;
@@ -510,15 +534,16 @@ function createSplashPool(group) {
   // Wheel wakes use one instanced draw call. The broken texture is elongated
   // behind the tyre, which looks like displaced shallow water rather than rings.
   const wakeTexture = makeWheelWakeTexture();
-  const rippleCount = 8;
+  // Keep a small wake batch active even in low-quality mode; sprites are omitted there.
+  const rippleCount = low ? 4 : 8;
   const rippleMesh = new InstancedMesh(
     new PlaneGeometry(1, 1),
     new MeshBasicMaterial({
       map: wakeTexture,
       color: 0xd7f1ee,
       transparent: true,
-      opacity: 0.52,
-      alphaTest: 0.015,
+      opacity: 0.78,
+      alphaTest: 0.006,
       depthWrite: false,
       side: DoubleSide,
       toneMapped: false,
@@ -535,7 +560,7 @@ function createSplashPool(group) {
   dummy.rotation.order = 'YXZ';
   const rippleTint = new Color();
   const ripples = Array.from({ length: rippleCount }, () => ({
-    life: 0, duration: 0.58, width: 1.55, length: 2.9,
+    life: 0, duration: 0.78, width: 1.45, length: 3.1,
     x: 0, z: 0, y: 0, heading: 0,
   }));
   for (let i = 0; i < rippleCount; i++) {
@@ -554,29 +579,32 @@ function createSplashPool(group) {
   let rippleNext = 0;
   let cooldown = 0;
   const spawn = (x, z, y, speed, side, forwardX, forwardZ, rightX, rightZ) => {
-    const p = pool[next++ % pool.length];
-    const u = p.userData;
-    const direction = Math.sign(speed) || 1;
-    const outward = side * (0.42 + Math.random() * 0.28);
-    u.life = 0.46 + Math.random() * 0.16;
-    u.vy = 1.0 + Math.random() * 1.25 + Math.min(1.0, Math.abs(speed) * 0.025);
-    u.vx = rightX * outward - forwardX * direction * (0.32 + Math.random() * 0.3);
-    u.vz = rightZ * outward - forwardZ * direction * (0.32 + Math.random() * 0.3);
-    u.size = 0.3 + Math.random() * 0.32;
-    p.position.set(x, y + 0.07, z);
-    p.scale.set(u.size, u.size * 1.25, 1);
-    p.material.opacity = 0.62;
-    p.visible = true;
+    if (pool.length) {
+      const p = pool[next++ % pool.length];
+      const u = p.userData;
+      const direction = Math.sign(speed) || 1;
+      const outward = side * (0.42 + Math.random() * 0.28);
+      u.life = 0.46 + Math.random() * 0.16;
+      u.vy = 1.0 + Math.random() * 1.25 + Math.min(1.0, Math.abs(speed) * 0.025);
+      u.vx = rightX * outward - forwardX * direction * (0.32 + Math.random() * 0.3);
+      u.vz = rightZ * outward - forwardZ * direction * (0.32 + Math.random() * 0.3);
+      u.size = 0.3 + Math.random() * 0.32;
+      p.position.set(x, y + 0.07, z);
+      p.scale.set(u.size, u.size * 1.25, 1);
+      p.material.opacity = 0.62;
+      p.visible = true;
+    }
 
     const ripple = ripples[rippleNext++ % rippleCount];
     ripple.life = ripple.duration;
     ripple.heading = Math.atan2(forwardX, forwardZ);
-    ripple.width = 1.35 + Math.random() * 0.38;
-    ripple.length = 2.25 + Math.min(1.1, Math.abs(speed) * 0.055) + Math.random() * 0.35;
+    ripple.width = 1.45 + Math.random() * 0.48;
+    ripple.length = 2.8 + Math.min(1.25, Math.abs(speed) * 0.07) + Math.random() * 0.45;
     // Centre the plane slightly ahead of the tyre so its far end trails behind it.
     ripple.x = x + forwardX * ripple.length * 0.46;
     ripple.z = z + forwardZ * ripple.length * 0.46;
-    ripple.y = y + 0.022;
+    // Sit safely above the animated water surface to avoid depth/ z-fighting.
+    ripple.y = y + 0.065;
   };
 
   return {
@@ -584,7 +612,10 @@ function createSplashPool(group) {
       cooldown -= dt;
       const player = env.player;
       const vehicle = env.vehicle;
-      if (player && env.gameMode === 'vehicle' && Math.abs(player.v || 0) > 1.0 && cooldown <= 0) {
+      // player.v is m/s; the previous 1.0 m/s threshold suppressed wakes at
+      // walking/crawling speeds (for example, 2 km/h). Keep wakes visible at slow 4L speed.
+      const speed = Math.abs(player?.v || 0);
+      if (player && env.gameMode === 'vehicle' && speed > 0.12 && cooldown <= 0) {
         const h = player.h || 0;
         const forwardX = Math.sin(h), forwardZ = Math.cos(h);
         const rightX = Math.cos(h), rightZ = -Math.sin(h);
@@ -603,7 +634,7 @@ function createSplashPool(group) {
           emitted++;
           if (emitted >= 2) break; // cap to two wheel sprays per pulse for mobile GPU/CPU headroom
         }
-        if (emitted) cooldown = Math.max(0.16, 0.22 - Math.min(0.045, Math.abs(player.v) * 0.0012));
+        if (emitted) cooldown = Math.max(0.14, 0.20 - Math.min(0.05, speed * 0.0015));
       }
 
       for (const p of pool) {
@@ -635,8 +666,9 @@ function createSplashPool(group) {
         dummy.scale.set(fade > 0 ? width : 0, fade > 0 ? length : 0, 1);
         dummy.updateMatrix();
         rippleMesh.setMatrixAt(i, dummy.matrix);
-        const alpha = fade * (0.48 + 0.28 * Math.sin(age * Math.PI));
-        rippleMesh.setColorAt(i, rippleTint.setRGB(alpha, alpha * 1.02, alpha * 1.04));
+        // Instance colour dims the transparent texture over its lifetime.
+        const alpha = fade * (0.72 + 0.18 * Math.sin(age * Math.PI));
+        rippleMesh.setColorAt(i, rippleTint.setRGB(alpha * 0.91, alpha, alpha * 1.02));
       }
       rippleMesh.instanceMatrix.needsUpdate = true;
       if (rippleMesh.instanceColor) rippleMesh.instanceColor.needsUpdate = true;
@@ -675,11 +707,12 @@ export function buildRiverRidge({ group, baseHeightAt, heightAt, low, physics })
   addRiverbankDetails(group, heightAt, low);
   addRidgeOutcrops(group, heightAt, low);
   addFordRockObstacles(group, baseHeightAt, physics);
-  const splashes = low ? null : createSplashPool(group);
+  const splashes = createSplashPool(group, low);
   let flow = 0;
   return {
     update(dt, env) {
-      flow = (flow + dt * 0.035) % 1;
+      // Texture coordinates run along the river's upstream-to-downstream axis.
+      flow = (flow - dt * 0.085 + 1) % 1;
       flowTexture.offset.y = flow;
       splashes?.update(dt, env, riverRidgeWaterAt, (x, z) => riverRidgeWaterHeight(baseHeightAt, x, z));
     },

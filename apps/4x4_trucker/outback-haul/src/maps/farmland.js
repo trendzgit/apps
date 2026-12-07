@@ -8,7 +8,7 @@ import { placeInstance } from './builders/instancing.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
 import {
   RIVER_RIDGE_ROUTE, buildRiverRidge, riverRidgeHeight, riverRidgeMinimapColor,
-  riverRidgeTrailDistance, riverRidgeWaterAt,
+  riverRidgeTrailDistance, riverRidgeWaterAt, riverRidgeRiverDistance,
 } from './builders/riverRidge.js';
 
 /**
@@ -70,7 +70,7 @@ const heightAt = (x, z) => riverRidgeHeight(baseHeightAt, x, z);
 function surfaceAt(x, z) {
   // The ford remains shallow and more predictable than the deeper water either side.
   if (riverRidgeWaterAt(x, z)) return Math.abs(z + 350) < 6 ? 4 : 3;
-  if (riverRidgeTrailDistance(x, z) < 3.8) return 5;
+  if (riverRidgeTrailDistance(x, z) < 3.2) return 5;
   if (farmBlend(x, z) < 0.5 || roadDistance(x, z) < ROAD_HALF_WIDTH) return 0;
   return fieldAt(x, z) === 2 ? 2 : 1;
 }
@@ -85,9 +85,9 @@ function terrainColor(x, z) {
     const patch = 0.035 * Math.sin(x * 0.43 + z * 0.17) * Math.cos(z * 0.31 - x * 0.09);
     return [0.39 + patch, 0.38 + patch * 0.8, 0.33 + patch * 0.55];
   }
-  if (riverRidgeTrailDistance(x, z) < 3.8) return [0.47, 0.36, 0.25];
-  const bankDistance = Math.abs(x - (-330 + Math.sin((z + 350) * 0.025) * 3.5));
-  if (z >= -455 && z <= -245 && bankDistance < 15) return [0.44, 0.42, 0.34];
+  if (riverRidgeTrailDistance(x, z) < 3.2) return [0.47, 0.36, 0.25];
+  const bankDistance = riverRidgeRiverDistance(x, z);
+  if (z >= -455 && z <= -245 && bankDistance < 17) return [0.44, 0.42, 0.34];
   const shade = 0.88 + 0.12 * Math.sin(x * 0.7) * Math.sin(z * 0.6) + 0.06 * Math.sin(x * 0.11) * Math.cos(z * 0.13);
   const yard = 1 - smoothstep(0.35, 0.75, farmBlend(x, z));
   const road = 1 - smoothstep(ROAD_HALF_WIDTH - 0.8, ROAD_HALF_WIDTH + 0.6, roadDistance(x, z));
