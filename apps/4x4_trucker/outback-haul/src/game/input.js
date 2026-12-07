@@ -33,6 +33,7 @@ export class Input {
     // One capture-phase handler owns keyboard input. This avoids shortcut listeners
     // being lost when the canvas or HUD has focus, and handles the physical KeyE key.
     this._keyDown = (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
       const key = e.key || '';
       const code = e.code || '';
       const direction = KEYS[code] || KEYS[key] || KEYS[key.toLowerCase()];
@@ -91,6 +92,8 @@ export class Input {
     bind('mu', actions.toggleMute);
     bind('maps-btn', actions.openMaps);
     bind('interact', actions.interact);
+    bind('low-range', actions.toggleLowRange);
+    bind('mood', actions.toggleRelaxMenu);
 
     this.actions.clear();
     const add = (code, key, fn) => {
@@ -101,6 +104,8 @@ export class Input {
     add('KeyR', 'r', actions.goHome);
     add('KeyC', 'c', actions.cycleCamera);
     add('KeyM', 'm', actions.toggleMute);
+    add('KeyL', 'l', actions.toggleLowRange);
+    add('KeyT', 't', actions.cycleMood);
     add('Escape', 'escape', actions.openMaps);
     add('KeyE', 'e', actions.interact);
   }

@@ -41,7 +41,7 @@ export class Minimap {
     renderMapImage(map, this.base, IMG);
   }
 
-  draw(state, job) {
+  draw(state, job, viewpoints = []) {
     const map = this.map, S = map.size, ctx = this.ctx;
     const range = this.big ? 520 : 230; // metres from centre to edge of the circle
     const k = VIEW / 2 / range / (IMG / S); // image px -> canvas px
@@ -57,6 +57,17 @@ export class Minimap {
     ctx.scale(k, k);
     ctx.translate(-toImg(state.x), -toImg(state.z));
     ctx.drawImage(this.base, 0, 0);
+
+    // Scenic viewpoints (cyan unvisited, mint green discovered)
+    for (const vp of viewpoints) {
+      ctx.fillStyle = vp.visited ? '#6fd69c' : '#7dd3fc';
+      ctx.strokeStyle = '#152230';
+      ctx.lineWidth = 1.4 / k;
+      ctx.beginPath();
+      ctx.arc(toImg(vp.x), toImg(vp.z), 4.2 / k, 0, 7);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     ctx.lineWidth = 1.5 / k;
     ctx.strokeStyle = '#2a1a0c';
