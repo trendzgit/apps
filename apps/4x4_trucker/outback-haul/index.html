@@ -9,52 +9,19 @@
   <!-- HUD -->
   <div class="box" id="L"><span id="modeTag">DRIVING</span> · <span id="sp">0</span> km/h &nbsp;<span id="vn"></span> · <span id="clk"></span>
     <div id="jb"><span id="ar">▲</span> <span id="jt"></span></div>
-    <div id="vp"></div>
   </div>
   <div class="box" id="C"><span id="mapname"></span> · Lv <span id="lv">1</span> · <span id="cash">0</span> cr</div>
   <div class="box" id="msg"></div>
   <div class="box" id="footHelp">OVERHEAD CAMERA · WASD / arrows: sprint · hold CTRL / WALK to walk · E: use vehicle door / take street car</div>
 
   <div class="side">
-    <button id="sw" aria-label="Switch vehicle" title="Switch vehicle">🚙</button>
-    <button id="job" aria-label="Relaxed delivery run" title="Start or clear delivery run">📦</button>
-    <button id="shop" aria-label="Buy next vehicle" title="Unlock next vehicle">🛒</button>
-    <button id="cm" aria-label="Camera" title="Cycle camera (C)">🎥</button>
-    <button id="mu" aria-label="Sound" title="Mute / unmute (M)">🔊</button>
-    <button id="mood" aria-label="Mood & sound mix" title="Relax mode, time of day & audio mix">🌅</button>
-    <button id="home" aria-label="Back to start" title="Return to start (R)">⌂</button>
-    <button id="maps-btn" aria-label="Choose map" title="Choose map (Esc)">🗺</button>
-    <button id="low-range" aria-label="Toggle low range" aria-pressed="false" title="High range: normal driving">4H</button>
-  </div>
-
-  <!-- Relax / Mood / Sound Mix popover -->
-  <div class="box" id="relaxPanel" role="dialog" aria-label="Relax & Ambience Settings">
-    <div class="rp-head">
-      <b>Relax &amp; Ambience</b>
-      <button type="button" id="relaxClose" class="rp-x" aria-label="Close">✕</button>
-    </div>
-    <label class="rp-row">
-      <span>No-fail untimed runs</span>
-      <input type="checkbox" id="relaxToggle" checked>
-    </label>
-    <label class="rp-row">
-      <span>Time / Mood <small>(T)</small></span>
-      <select id="moodSelect">
-        <option value="auto">Auto Cycle</option>
-        <option value="dawn">Soft Dawn</option>
-        <option value="day">Clear Day</option>
-        <option value="golden">Golden Hour</option>
-        <option value="night">Starlit Night</option>
-      </select>
-    </label>
-    <label class="rp-slider">
-      <span>Engine &amp; Tyres</span>
-      <input type="range" id="mixEngine" min="0" max="100" value="45">
-    </label>
-    <label class="rp-slider">
-      <span>Wind &amp; Nature</span>
-      <input type="range" id="mixAmbience" min="0" max="100" value="65">
-    </label>
+    <button id="sw" aria-label="Switch vehicle">🚙</button>
+    <button id="job" aria-label="Delivery job">📦</button>
+    <button id="shop" aria-label="Buy next vehicle">🛒</button>
+    <button id="cm" aria-label="Camera">🎥</button>
+    <button id="mu" aria-label="Sound">🔊</button>
+    <button id="home" aria-label="Back to start">⌂</button>
+    <button id="maps-btn" aria-label="Choose map">🗺</button>
   </div>
 
   <button id="interact" aria-label="Enter or exit vehicle">🚪 E</button>
@@ -76,7 +43,7 @@
   <div id="maps" class="screen" style="display:none">
     <div class="screen-inner">
       <h1>Outback Haul</h1>
-      <p class="sub">Choose a map for an unhurried drive. Cash, vehicles, and discovered scenic viewpoints carry over. Stop your vehicle and press E to get out on foot, or press 🌅 to adjust time of day and sound mix.</p>
+      <p class="sub">Choose a map. Cash and vehicles carry over; each map has its own level. Stop your vehicle and press E to get out. On foot, the camera follows from overhead. Movement defaults to sprint; hold Ctrl or WALK to move slowly. Press E to use a vehicle door, re-enter a parked car, or take a street car. Occupants exit and flee during a takeover.</p>
       <div id="mapList"></div>
       <p id="mapsClose" class="hint" style="display:none">Tap outside a card or press Esc to go back</p>
     </div>
