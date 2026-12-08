@@ -1,5 +1,12 @@
 import { Group, Vector3, Quaternion, Euler, PerspectiveCamera, WebGLRenderTarget } from 'three';
 import { LOW_QUALITY } from '../config.js';
+import { COCKPIT_LAYER } from '../vehicles/cockpit.js';
+import { clamp } from '../util/math.js';
+
+/** Smooth, band-limited noise in about [-0.6, 0.6] (three summed sines). Unlike per-frame random(), it reads as motion. */
+const smoothNoise = (t, phase) => 0.6 * (
+  0.5 * Math.sin(t * 9.3 + phase) + 0.3 * Math.sin(t * 14.9 + phase * 2.1 + 1.3) + 0.2 * Math.sin(t * 23.1 + phase * 3.7 + 2.9)
+);
 
 const MODES = ['Chase camera', 'Bonnet camera', 'Cockpit camera: drag to look around', 'Dashboard camera'];
 
@@ -14,9 +21,7 @@ export class CameraRig {
     this.shake = 0;
     this.look = { yaw: 0, pitch: 0 };
     this.drag = { on: false, id: 0, x: 0, y: 0 };
-    this.smooth = { y: 0, pitch: 0, roll: 0, heave: 0, longitudinal: 0, lateral: 0 };
-    this.previous = { speed: 0, heading: 0 };
-    this.seatOffset = 0;
+    this.smooth = { y: 0, pitch: 0 };
     this.onFoot = false;
     this.footYaw = 0;
     this.footPitch = 0;
@@ -24,17 +29,29 @@ export class CameraRig {
     // everything that belongs to the cockpit hangs off this anchor, which follows the car smoothly
     this.anchor = new Group();
     this.anchor.rotation.order = 'YXZ';
-    this.anchor.layers.enable(1);
     stage.scene.add(this.anchor);
-    // Both global lights must illuminate the dedicated cockpit render layer.
-    stage.hemi.layers.enable(1);
-    stage.sun.layers.enable(1);
 
     this.mirrorTarget = LOW_QUALITY ? null : new WebGLRenderTarget(256, 96);
     this.mirrorCamera = new PerspectiveCamera(42, 256 / 96, 0.5, 700);
     this.mirrorToggle = 0;
 
     stage.camera.position.set(0, 6, -25);
+
+    // Phase 7: the interior is drawn in its own pass (layer COCKPIT_LAYER) with a tight near/far range after the
+    // world, on a cleared depth buffer. Three.js tests lights against the camera's layers too, so the two global
+    // lights are enabled on that layer as well.
+    this.cockpitCamera = new PerspectiveCamera(70, 1, 0.05, 12);
+    this.cockpitCamera.layers.set(COCKPIT_LAYER);
+    stage.sun.layers.enable(COCKPIT_LAYER);
+    stage.hemi.layers.enable(COCKPIT_LAYER);
+    // Several render calls per frame now, so the stats HUD must accumulate them: we reset it once per frame.
+    stage.renderer.info.autoReset = false;
+
+    // driver's head motion from chassis acceleration (cockpit views)
+    this.clock = 0;
+    this.prev = { v: 0, h: 0, ready: false };
+    this.accelLP = 0; // low-passed longitudinal acceleration, m/s^2
+    this.latLP = 0; // low-passed lateral acceleration, m/s^2 (positive = turning left)
 
     const dom = stage.renderer.domElement;
     dom.addEventListener('pointerdown', (e) => {
@@ -58,11 +75,6 @@ export class CameraRig {
       }
     });
     for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (e.pointerId === this.drag.id) this.drag.on = false; });
-    addEventListener('keydown', (e) => {
-      if (this.onFoot || this.mode < 2 || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
-      if (e.key === '[') this.seatOffset = Math.max(-0.08, this.seatOffset - 0.01);
-      else if (e.key === ']') this.seatOffset = Math.min(0.08, this.seatOffset + 0.01);
-    });
   }
 
   get mirrorTexture() { return this.mirrorTarget ? this.mirrorTarget.texture : null; }
@@ -123,30 +135,31 @@ export class CameraRig {
     if (next) this.anchor.add(next);
   }
 
-  update(dt, { def, visual, state, heightAt, throttle }) {
+  update(dt, { def, visual, state, surface, heightAt, throttle }) {
     const { camera } = this.stage;
     const mode = this.mode;
     const heading = [Math.sin(state.h), Math.cos(state.h)];
     const lerpK = 1 - Math.exp(-5 * dt);
     const speedFrac = Math.min(1, Math.abs(state.v) / def.topSpeed);
-    const safeDt = Math.max(1 / 120, dt);
-    const longitudinalAccel = (state.v - this.previous.speed) / safeDt;
-    let headingDelta = state.h - this.previous.heading;
-    while (headingDelta > Math.PI) headingDelta -= Math.PI * 2;
-    while (headingDelta < -Math.PI) headingDelta += Math.PI * 2;
-    const yawRate = headingDelta / safeDt;
-    this.previous.speed = state.v;
-    this.previous.heading = state.h;
-    // Low-pass chassis response: braking pitch, cornering roll and restrained suspension heave.
-    const motionBlend = 1 - Math.exp(-5.5 * dt);
-    const targetPitch = Math.max(-0.045, Math.min(0.065, -longitudinalAccel * 0.0032));
-    const targetRoll = Math.max(-0.055, Math.min(0.055, -yawRate * state.v * 0.0022));
-    this.smooth.pitch += (targetPitch - this.smooth.pitch) * motionBlend;
-    this.smooth.roll += (targetRoll - this.smooth.roll) * motionBlend;
-    const targetHeave = state.air ? 0.018 : Math.max(-0.018, Math.min(0.018, (visual.group.position.y - this.smooth.y) * 0.08));
-    this.smooth.heave += (targetHeave - this.smooth.heave) * (1 - Math.exp(-9 * dt));
 
     this.shake *= Math.exp(-6 * dt);
+    this.clock += dt;
+
+    // Head motion: braking moves the head forward, accelerating presses it back, cornering moves it toward the
+    // outside of the turn (vehicle +x is the left side). Low-passed and capped at about 3 cm.
+    const prev = this.prev;
+    if (dt > 0) {
+      if (prev.ready) {
+        const accel = (state.v - prev.v) / dt;
+        const dh = Math.atan2(Math.sin(state.h - prev.h), Math.cos(state.h - prev.h));
+        const k = 1 - Math.exp(-6 * dt);
+        this.accelLP += (clamp(accel, -14, 14) - this.accelLP) * k;
+        this.latLP += (clamp(state.v * (dh / dt), -14, 14) - this.latLP) * k;
+      }
+      prev.v = state.v;
+      prev.h = state.h;
+      prev.ready = true;
+    }
     if (!this.drag.on) {
       this.look.yaw *= Math.exp(-2.5 * dt);
       this.look.pitch *= Math.exp(-2.5 * dt);
@@ -158,14 +171,19 @@ export class CameraRig {
       const group = visual.group;
       const jumped = Math.abs(group.position.y - this.smooth.y) > 4;
       this.smooth.y = jumped ? group.position.y : this.smooth.y + (group.position.y - this.smooth.y) * (1 - Math.exp(-dt * (state.air ? 2 : 9)));
-      this.anchor.position.set(group.position.x, this.smooth.y + this.smooth.heave, group.position.z);
-      this.anchor.rotation.set(this.smooth.pitch + group.rotation.x * 0.18, state.h, this.smooth.roll);
+      this.smooth.pitch += (group.rotation.x * 0.4 - this.smooth.pitch) * (1 - Math.exp(-3 * dt));
+      this.anchor.position.set(group.position.x, this.smooth.y, group.position.z);
+      this.anchor.rotation.set(this.smooth.pitch, state.h, 0);
       this.anchor.updateMatrixWorld();
 
       const local =
-        mode === 3 ? [driverX * 0.4, eye[0] - 0.08 + this.seatOffset, eye[1] + 0.3]
-        : mode === 2 ? [driverX, eye[0] + this.seatOffset, eye[1]]
+        mode === 3 ? [driverX * 0.4, eye[0] - 0.08, eye[1] + 0.3]
+        : mode === 2 ? [driverX, eye[0], eye[1]]
         : [0, eye[0] - 0.05, eye[1] + def.length * 0.38];
+      if (mode > 1) {
+        local[0] -= this.latLP * 0.0022;
+        local[2] -= this.accelLP * 0.0022;
+      }
       camera.position.copy(this.anchor.localToWorld(new Vector3(local[0], local[1], local[2])));
       const lookQ = new Quaternion().setFromEuler(
         new Euler(this.look.pitch, this.look.yaw + (mode > 1 ? state.ss * 0.3 * Math.min(1, Math.abs(state.v) / 12) : 0), 0, 'YXZ'),
@@ -180,10 +198,15 @@ export class CameraRig {
       camera.lookAt(state.x + heading[0] * 5, state.y + 1.4, state.z + heading[1] * 5);
     }
 
-    const impactShake = this.shake * (mode ? 0.4 : 1);
-    if (impactShake > 0.0005) {
-      camera.position.y += impactShake * 0.35;
-      camera.position.x += impactShake * 0.12;
+    if (mode) {
+      // inside the vehicle: smooth motion, so a rough surface is felt rather than seen as static
+      const j = this.shake * 0.4 + (state.air ? 0 : speedFrac * surface.shake * 0.35);
+      camera.position.x += smoothNoise(this.clock, 0) * j;
+      camera.position.y += smoothNoise(this.clock, 1.7) * j;
+    } else {
+      const jitter = this.shake + (state.air ? 0 : speedFrac * surface.shake);
+      camera.position.x += (Math.random() - 0.5) * jitter;
+      camera.position.y += (Math.random() - 0.5) * jitter;
     }
     this.anchor.visible = mode > 1;
 
@@ -198,10 +221,7 @@ export class CameraRig {
       if (visual.cockpit.userData.wheelRoot) visual.cockpit.userData.wheelRoot.visible = mode === 2;
     }
 
-    const portrait = camera.aspect < 0.75;
-    const wantFov = mode > 1
-      ? (portrait ? 84 : 70)
-      : mode === 1 ? 62 : 60 + speedFrac * 12;
+    const wantFov = mode > 1 ? 70 : mode === 1 ? 62 : 60 + speedFrac * 12;
     const fov = Math.min(mode > 1 ? 100 : 85, Math.max(wantFov, 114.6 * Math.atan(0.916 / camera.aspect)));
     if (Math.abs(camera.fov - fov) > 0.1) {
       camera.fov = fov;
@@ -209,9 +229,13 @@ export class CameraRig {
     }
   }
 
-  /** Render the frame (and, every other frame in cockpit view, the rear mirror first). */
+  /**
+   * Render the frame: the rear mirror first (every other frame in cockpit view), then the world, then, in
+   * cockpit view only, the interior as a second pass on a cleared depth buffer.
+   */
   render(state) {
     const { renderer, scene, camera } = this.stage;
+    renderer.info.reset(); // autoReset is off (see constructor); count this whole frame
     if (!this.onFoot && this.mode > 1 && this.mirrorTarget && (this.mirrorToggle ^= 1)) {
       const mc = this.mirrorCamera;
       mc.position.copy(camera.position);
@@ -224,20 +248,22 @@ export class CameraRig {
       renderer.shadowMap.autoUpdate = true;
       this.anchor.visible = true;
     }
-    // Render the world first, then overlay the cockpit. WebGLRenderer auto-clears
-    // the colour buffer on every render() by default; without disabling it here,
-    // the cockpit pass erases the world and leaves only the sky/background visible.
-    const previousAutoClear = renderer.autoClear;
-    renderer.autoClear = false;
-    renderer.clear();
-    camera.layers.set(0);
-    renderer.render(scene, camera);
-    if (!this.onFoot && this.mode > 1) {
-      renderer.clearDepth();
-      camera.layers.set(1);
-      renderer.render(scene, camera);
-      camera.layers.set(0);
+    renderer.render(scene, camera); // camera.layers = default layer only: the world, without the interior
+    if (this.onFoot || this.mode < 2) return;
+
+    const cc = this.cockpitCamera;
+    cc.position.copy(camera.position);
+    cc.quaternion.copy(camera.quaternion);
+    if (cc.fov !== camera.fov || cc.aspect !== camera.aspect) {
+      cc.fov = camera.fov;
+      cc.aspect = camera.aspect;
+      cc.updateProjectionMatrix();
     }
-    renderer.autoClear = previousAutoClear;
+    renderer.autoClear = false;
+    renderer.shadowMap.autoUpdate = false; // the world's shadow map is already built; the interior casts none
+    renderer.clearDepth();
+    renderer.render(scene, cc);
+    renderer.shadowMap.autoUpdate = true;
+    renderer.autoClear = true;
   }
 }
