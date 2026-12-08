@@ -106,7 +106,7 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     box(2 * halfW - 0.3, 0.012, 0.03, paint, 0, baseY - 0.012, eyeZ + 0.72); // body-colour trim strip
     // Instrument binnacle: two round dials sit set back behind the wheel, seen through its upper opening with a gap
     // under the top rim (as in a classic sports car). The pod's top stays just below the rim line.
-    box(0.5, 0.353, 0.14, dark, seatX, baseY + 0.1765, eyeZ + 0.73);
+    box(0.5, 0.353, 0.14, dark, seatX, baseY + 0.1765, eyeZ + 0.77); // front face leaves room for the tilted gauge plane
     screen(seatX, eyeY - 0.153, eyeZ + 0.65, 0.43, 0.172, gaugeTex);
     // Centre screen: a small slanted tablet on the dash rather than a tower rising above it.
     box(0.26, 0.1, 0.05, dark, 0.12, baseY + 0.02, eyeZ + 0.86);

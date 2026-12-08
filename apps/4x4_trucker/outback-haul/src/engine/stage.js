@@ -2,7 +2,8 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, HemisphereLight, DirectionalLight, FogExp2,
   PCFShadowMap, ACESFilmicToneMapping, SRGBColorSpace, CanvasTexture, EquirectangularReflectionMapping,
 } from 'three';
-import { LOW_QUALITY } from '../config.js';
+import { LOW_QUALITY, POST_FX, SHADOW_SIZE } from '../config.js';
+import { createPostFx } from './postFx.js';
 
 /**
  * A deliberately soft, low-resolution sky environment. It gives PBR paint, glass and
@@ -40,7 +41,7 @@ function createProceduralEnvironment() {
 
 /** Renderer, scene, camera and the two global lights. Created once. */
 export function createStage() {
-  const renderer = new WebGLRenderer({ alpha: true, antialias: !LOW_QUALITY });
+  const renderer = new WebGLRenderer({ alpha: true, antialias: !LOW_QUALITY && !POST_FX }); // with post-processing, SMAA does the anti-aliasing
   renderer.setPixelRatio(Math.min(devicePixelRatio, LOW_QUALITY ? 1.25 : 1.75));
   renderer.shadowMap.enabled = !LOW_QUALITY;
   renderer.shadowMap.type = PCFShadowMap;
@@ -62,20 +63,23 @@ export function createStage() {
 
   const sun = new DirectionalLight(0xfff0d0, 1.1);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  if (SHADOW_SIZE) sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
   sun.shadow.bias = -0.00012;
   sun.shadow.normalBias = 0.025;
   Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 250 });
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun, sun.target);
 
+  const post = POST_FX ? createPostFx(renderer) : null;
+
   function resize() {
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
+    if (post) post.setSize(innerWidth, innerHeight);
   }
   addEventListener('resize', resize);
   resize();
 
-  return { renderer, scene, camera, hemi, sun, resize };
+  return { renderer, scene, camera, hemi, sun, resize, post };
 }

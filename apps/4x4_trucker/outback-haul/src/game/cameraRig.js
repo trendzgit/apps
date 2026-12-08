@@ -257,23 +257,41 @@ export class CameraRig {
       renderer.shadowMap.autoUpdate = true;
       this.anchor.visible = true;
     }
-    renderer.render(scene, camera); // camera.layers = default layer only: the world, without the interior
-    if (this.onFoot || this.mode < 2) return;
+    // The world, then (cockpit view) the interior on a cleared depth buffer. Works for either render target.
+    const drawFrame = () => {
+      renderer.render(scene, camera); // camera.layers = default layer only: the world, without the interior
+      if (this.onFoot || this.mode < 2) return;
 
-    const cc = this.cockpitCamera;
-    cc.position.copy(camera.position);
-    cc.quaternion.copy(camera.quaternion);
-    if (this.horizonBias) cc.rotateX(this.horizonBias); // the interior ignores the horizon bias
-    if (cc.fov !== camera.fov || cc.aspect !== camera.aspect) {
-      cc.fov = camera.fov;
-      cc.aspect = camera.aspect;
-      cc.updateProjectionMatrix();
+      const cc = this.cockpitCamera;
+      cc.position.copy(camera.position);
+      cc.quaternion.copy(camera.quaternion);
+      if (this.horizonBias) cc.rotateX(this.horizonBias); // the interior ignores the horizon bias
+      if (cc.fov !== camera.fov || cc.aspect !== camera.aspect) {
+        cc.fov = camera.fov;
+        cc.aspect = camera.aspect;
+        cc.updateProjectionMatrix();
+      }
+      renderer.autoClear = false;
+      renderer.shadowMap.autoUpdate = false; // the world's shadow map is already built; the interior casts none
+      renderer.clearDepth();
+      renderer.render(scene, cc);
+      renderer.shadowMap.autoUpdate = true;
+      renderer.autoClear = true;
+    };
+
+    const { post } = this.stage;
+    if (post && post.enabled) {
+      try {
+        post.render(drawFrame);
+        return;
+      } catch (e) { // a GPU/driver problem in the post chain must not take the game down
+        console.warn('[Outback] post-processing failed; falling back to direct rendering.', e);
+        post.enabled = false;
+        renderer.autoClear = true;
+        renderer.shadowMap.autoUpdate = true;
+        renderer.setRenderTarget(null);
+      }
     }
-    renderer.autoClear = false;
-    renderer.shadowMap.autoUpdate = false; // the world's shadow map is already built; the interior casts none
-    renderer.clearDepth();
-    renderer.render(scene, cc);
-    renderer.shadowMap.autoUpdate = true;
-    renderer.autoClear = true;
+    drawFrame();
   }
 }

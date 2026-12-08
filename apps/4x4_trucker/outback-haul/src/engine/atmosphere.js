@@ -1,12 +1,39 @@
 import { Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Vector3, SRGBColorSpace } from 'three';
 import { clamp, lerp } from '../util/math.js';
 import { LOW_QUALITY } from '../config.js';
+import { snapToTexelGrid, exposureFor, paintSkyEnvironment } from './lighting.js';
 
 const VERT = 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
-const FRAG =
-  'varying vec3 d;uniform vec3 sd,hz,zn;uniform float nt;void main(){float h=max(d.y,0.);vec3 c=mix(hz,zn,pow(h,.45));' +
-  'float s=max(dot(normalize(d),sd),0.);c+=vec3(1.,.82,.5)*(pow(s,8.)*.25+pow(s,400.)*2.)*(1.-nt);' +
-  'float st=step(.997,fract(sin(dot(floor(d*150.),vec3(12.9,78.2,37.7)))*43758.5))*nt*step(0.,d.y);c+=vec3(st);gl_FragColor=vec4(c,1.);\n#include <colorspace_fragment>\n}';
+
+// Sky: horizon-to-zenith gradient, drifting clouds (two noise samples, the second toward the sun, so the
+// sun-facing side is brighter), a sun glow that clouds partly hide, and stars that appear only at night.
+const FRAG = [
+  'varying vec3 d;uniform vec3 sd,hz,zn,cc;uniform float nt,tm,cv;',
+  'float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}',
+  'float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);',
+  '  return mix(mix(hs(i),hs(i+vec2(1.,0.)),f.x),mix(hs(i+vec2(0.,1.)),hs(i+vec2(1.,1.)),f.x),f.y);}',
+  'float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*ns(p);p=p*2.03+vec2(11.7,3.1);a*=.5;}return s;}',
+  'void main(){',
+  '  vec3 n=normalize(d);',
+  '  float h=max(n.y,0.);',
+  '  vec3 c=mix(hz,zn,pow(h,.45));',
+  '  float cl=0.;',
+  '  if(cv>.01&&n.y>0.){',
+  '    vec2 p=n.xz/(n.y+.2)*1.1+vec2(tm*.012,tm*.004);',
+  '    float f=fb(p);',
+  '    cl=smoothstep(1.-cv,1.-cv+.22,f)*smoothstep(0.,.14,n.y);',
+  '    float g=fb(p+sd.xz*.12);',
+  '    vec3 cs=cc*(1.1-.55*clamp((g-f)*3.+.4,0.,1.));',
+  '    c=mix(c,cs,cl*.92);',
+  '  }',
+  '  float s=max(dot(n,sd),0.);',
+  '  c+=vec3(1.,.82,.5)*(pow(s,8.)*.25+pow(s,400.)*2.)*(1.-nt)*(1.-.75*cl);',
+  '  float st=step(.9985,fract(sin(dot(floor(n*220.),vec3(12.9,78.2,37.7)))*43758.5))*nt*nt*nt*step(0.,n.y)*(1.-cl);',
+  '  c+=vec3(st);',
+  '  gl_FragColor=vec4(c,1.);',
+  '#include <colorspace_fragment>',
+  '}',
+].join('\n');
 
 /** Default palette = the original outback look. Maps may override any key. */
 export const DEFAULT_ATMOSPHERE = {
@@ -16,6 +43,7 @@ export const DEFAULT_ATMOSPHERE = {
   duskHorizon: [0.95, 0.55, 0.3],
   nightZenith: [0.01, 0.02, 0.07],
   dayZenith: [0.18, 0.43, 0.78],
+  cloudCover: 0.56, // 0 = clear sky .. ~0.75 = mostly cloudy
 };
 
 const DAY_SECONDS = 600;
@@ -28,6 +56,10 @@ export class Atmosphere {
     this.palette = { ...DEFAULT_ATMOSPHERE };
     this.night = 0;
     this.clockText = '00:00';
+    this.cloudTime = 0;
+    this.envTimer = 99; // seconds since the reflection environment was repainted (99 = paint on the first frame)
+    this._focus = new Vector3();
+    this._snapped = new Vector3();
 
     this.dome = new Mesh(
       new SphereGeometry(900, 24, 12),
@@ -40,6 +72,9 @@ export class Atmosphere {
           hz: { value: new Color().setRGB(0.886, 0.824, 0.706, SRGBColorSpace) },
           zn: { value: new Color().setRGB(0.18, 0.43, 0.78, SRGBColorSpace) },
           nt: { value: 0 },
+          tm: { value: 0 },
+          cc: { value: new Color(1, 1, 1) },
+          cv: { value: 0 },
         },
         vertexShader: VERT,
         fragmentShader: FRAG,
@@ -54,6 +89,7 @@ export class Atmosphere {
   configure(overrides = {}) {
     this.palette = { ...DEFAULT_ATMOSPHERE, ...overrides };
     this.stage.scene.fog.density = this.palette.fogDensity;
+    this.envTimer = 99;
   }
 
   /** @param focus Vector3-like {x,y,z} the sun's shadow box follows */
@@ -74,6 +110,10 @@ export class Atmosphere {
     u.zn.value.setRGB(...zenith, SRGBColorSpace);
     u.nt.value = this.night;
     u.sd.value.set(Math.cos(a) * 0.8, s, Math.cos(a) * 0.6).normalize();
+    u.tm.value = this.cloudTime += dt;
+    u.cv.value = LOW_QUALITY ? 0 : P.cloudCover;
+    const lit = [0, 1, 2].map((i) => lerp(lerp([0.06, 0.07, 0.11][i], [0.97, 0.97, 0.98][i], day), [1, 0.62, 0.45][i], dusk));
+    u.cc.value.setRGB(...lit, SRGBColorSpace);
     scene.fog.color.setRGB(...horizon, SRGBColorSpace);
 
     sun.intensity = 1.2 * day;
@@ -81,9 +121,26 @@ export class Atmosphere {
     hemi.intensity = 0.12 + 0.65 * day;
     // Keep reflected sky light consistent with the existing day/night cycle.
     scene.environmentIntensity = (LOW_QUALITY ? 0.10 : 0.16) + (LOW_QUALITY ? 0.16 : 0.30) * day;
-    sun.position.set(focus.x, focus.y, focus.z).addScaledVector(u.sd.value, 120);
-    sun.target.position.set(focus.x, focus.y, focus.z);
+    // Snap the shadow box to the shadow-map texel grid, so shadow edges do not shimmer as the player moves.
+    this._focus.set(focus.x, focus.y, focus.z);
+    const extent = sun.shadow.camera.right - sun.shadow.camera.left;
+    const mapSize = sun.shadow.mapSize.x;
+    const target = sun.castShadow && mapSize ? snapToTexelGrid(this._focus, u.sd.value, extent / mapSize, this._snapped) : this._focus;
+    sun.position.copy(target).addScaledVector(u.sd.value, 120);
+    sun.target.position.copy(target);
     this.dome.position.copy(camera.position);
+
+    this.stage.renderer.toneMappingExposure = exposureFor(this.night, dusk);
+
+    // Repaint the reflection environment from the current sky every few seconds (not on low quality).
+    this.envTimer += dt;
+    const env = scene.environment;
+    if (!LOW_QUALITY && env && env.image && this.envTimer > 2.5) {
+      this.envTimer = 0;
+      const cv = env.image;
+      paintSkyEnvironment(cv.getContext('2d'), cv.width, cv.height, { zenith, horizon, day, dusk, sunDir: u.sd.value });
+      env.needsUpdate = true;
+    }
 
     const c = this.time * 24;
     this.clockText = String(c | 0).padStart(2, '0') + ':' + String(((c % 1) * 60) | 0).padStart(2, '0');
