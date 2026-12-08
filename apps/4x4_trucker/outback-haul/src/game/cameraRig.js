@@ -8,6 +8,13 @@ const smoothNoise = (t, phase) => 0.6 * (
   0.5 * Math.sin(t * 9.3 + phase) + 0.3 * Math.sin(t * 14.9 + phase * 2.1 + 1.3) + 0.2 * Math.sin(t * 23.1 + phase * 3.7 + 2.9)
 );
 
+/**
+ * Cockpit view looks this far below the horizon line (raising the horizon to about 40% from the top of the frame,
+ * like a driver looking down the road). Only the WORLD is pitched: the interior pass undoes it, so the dashboard
+ * and wheel stay where they are on screen and the extra pitch shows more road instead of more dash.
+ */
+const HORIZON_BIAS = 7 * Math.PI / 180;
+
 const MODES = ['Chase camera', 'Bonnet camera', 'Cockpit camera: drag to look around', 'Dashboard camera'];
 
 /**
@@ -52,6 +59,7 @@ export class CameraRig {
     this.prev = { v: 0, h: 0, ready: false };
     this.accelLP = 0; // low-passed longitudinal acceleration, m/s^2
     this.latLP = 0; // low-passed lateral acceleration, m/s^2 (positive = turning left)
+    this.horizonBias = 0; // rad of extra downward world pitch in the current view (see HORIZON_BIAS)
 
     const dom = stage.renderer.domElement;
     dom.addEventListener('pointerdown', (e) => {
@@ -185,8 +193,9 @@ export class CameraRig {
         local[2] -= this.accelLP * 0.0022;
       }
       camera.position.copy(this.anchor.localToWorld(new Vector3(local[0], local[1], local[2])));
+      this.horizonBias = mode === 2 ? HORIZON_BIAS : 0;
       const lookQ = new Quaternion().setFromEuler(
-        new Euler(this.look.pitch, this.look.yaw + (mode > 1 ? state.ss * 0.3 * Math.min(1, Math.abs(state.v) / 12) : 0), 0, 'YXZ'),
+        new Euler(this.look.pitch + this.horizonBias, this.look.yaw + (mode > 1 ? state.ss * 0.3 * Math.min(1, Math.abs(state.v) / 12) : 0), 0, 'YXZ'),
       );
       camera.lookAt(
         camera.position.clone().addScaledVector(new Vector3(0, 0, 1).applyQuaternion(this.anchor.quaternion.clone().multiply(lookQ)), 20),
@@ -254,6 +263,7 @@ export class CameraRig {
     const cc = this.cockpitCamera;
     cc.position.copy(camera.position);
     cc.quaternion.copy(camera.quaternion);
+    if (this.horizonBias) cc.rotateX(this.horizonBias); // the interior ignores the horizon bias
     if (cc.fov !== camera.fov || cc.aspect !== camera.aspect) {
       cc.fov = camera.fov;
       cc.aspect = camera.aspect;
