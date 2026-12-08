@@ -1,6 +1,6 @@
 import {
   Group, Mesh, BoxGeometry, PlaneGeometry, CylinderGeometry, TorusGeometry, SphereGeometry,
-  MeshBasicMaterial, CanvasTexture, DoubleSide,
+  MeshBasicMaterial, MeshPhysicalMaterial, CanvasTexture, DoubleSide,
 } from 'three';
 import { phong } from '../util/materials.js';
 
@@ -22,7 +22,8 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
   const seatX = isQuad ? 0 : -0.36; // driver's lateral offset
   const dark = phong(0x24262a, 25), slate = phong(0x363a40, 25), light = phong(0x8d8b85, 5);
   const seat = phong(0x23252a, 5), black = phong(0x0d0d0f, 70), paint = phong(def.color, 80);
-  const baseY = eyeY - 0.32; // top of the dash
+  // Lower dash line opens the forward view without widening the lens.
+  const baseY = eyeY - 0.40;
   const halfW = def.width / 2 - 0.12;
 
   const box = (w, h, d, mat, x, y, z, rotX = 0) => {
@@ -63,21 +64,21 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     }
     screen(0, eyeY - 0.12, eyeZ + 0.5, 0.22, 0.11, gaugeTex);
   } else {
-    const topY = eyeY + 0.4; // top of windscreen
+    const topY = eyeY + 0.52; // taller windscreen; header moves above the main view
     const topZ = eyeZ + 1.25;
     const baseZ = eyeZ + 0.9; // bottom of windscreen
     const midZ = (topZ + baseZ) / 2;
     const slope = Math.atan2(topY - baseY, topZ - baseZ);
     const glassLen = Math.hypot(topY - baseY, topZ - baseZ);
 
-    box(2 * halfW - 0.05, 0.2, 0.65, dark, 0, baseY - 0.1, eyeZ + 0.925); // dash top
+    box(2 * halfW - 0.05, 0.14, 0.65, dark, 0, baseY - 0.07, eyeZ + 0.925); // thinner dash shell
     box(2 * halfW - 0.3, 0.012, 0.03, paint, 0, baseY + 0.005, eyeZ + 0.72); // body-colour trim strip
-    box(0.46, 0.3, 0.2, dark, seatX, baseY + 0.05, eyeZ + 0.72); // instrument binnacle
-    box(0.46, 0.025, 0.14, dark, seatX, baseY + 0.17, eyeZ + 0.56); // binnacle hood
-    screen(seatX, baseY + 0.05, eyeZ + 0.585, 0.34, 0.17, gaugeTex);
-    box(0.32, 0.18, 0.05, dark, 0, baseY + 0.1, eyeZ + 0.86); // centre screen housing
-    screen(0, baseY + 0.1, eyeZ + 0.832, 0.28, 0.14, navTex, 0.3);
-    box(0.3, 0.1, 0.03, dark, 0, topY - 0.13, baseZ + 0.01); // mirror housing
+    // Flush cluster: remove the tall binnacle and its hood.
+    screen(seatX, baseY - 0.04, eyeZ + 0.585, 0.30, 0.12, gaugeTex);
+    // Centre display is recessed into the dash rather than perched on top.
+    box(0.26, 0.10, 0.05, dark, 0, baseY - 0.06, eyeZ + 0.86);
+    screen(0, baseY - 0.06, eyeZ + 0.832, 0.22, 0.085, navTex, 0.3);
+    box(0.22, 0.07, 0.03, dark, 0, topY - 0.13, baseZ + 0.01); // smaller mirror housing
     if (mirrorTexture) {
       const mirror = screen(0, topY - 0.13, baseZ - 0.02, 0.27, 0.08, mirrorTexture);
       mirror.scale.x = -1;
@@ -92,8 +93,12 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
       box(0.06, 0.08, 2.1, light, s * halfW, topY - 0.04, eyeZ - 0.5); // roof rail
       box(0.14, 0.1, 0.22, dark, s * (halfW + 0.2), baseY + 0.06, eyeZ + 0.75); // wing mirror
     }
-    box(2 * halfW, 0.06, 0.08, dark, 0, topY, baseZ); // windscreen header
-    box(def.width - 0.25, 0.08, def.length / 2 - 0.1 - topZ, paint, 0, baseY - 0.06, (topZ + def.length / 2 - 0.1) / 2); // bonnet
+    box(2 * halfW, 0.045, 0.06, dark, 0, topY, baseZ); // slim windscreen header
+    // Bonnet slopes away from the driver instead of reading as a flat desk.
+    const run = Math.max(0.25, def.length / 2 - 0.1 - topZ);
+    const bonnetAngle = 19 * DEG;
+    box(def.width - 0.25, 0.08, run / Math.cos(bonnetAngle), paint,
+      0, baseY - 0.06 - Math.tan(bonnetAngle) * run / 2, topZ + run / 2, bonnetAngle);
     box(2 * halfW - 0.05, 0.45, 0.05, dark, 0, baseY - 0.38, topZ); // cowl
     box(2 * halfW, 0.03, 2.4, dark, 0, baseY - 0.6, eyeZ); // floor
     box(0.26, 0.25, 0.9, slate, 0, baseY - 0.45, eyeZ + 0.1); // centre tunnel
@@ -104,7 +109,7 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     // barely-there windscreen tint + dark band at the top edge
     const pane = new Mesh(
       new PlaneGeometry(2 * halfW - 0.14, glassLen),
-      new MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.06, depthWrite: false, side: DoubleSide }),
+      new MeshPhysicalMaterial({ color: 0xb8d9ef, transparent: true, opacity: 0.13, roughness: 0.16, metalness: 0, transmission: 0.08, depthWrite: false, side: DoubleSide, envMapIntensity: 0.65 }),
     );
     pane.position.set(0, (baseY + topY) / 2, midZ);
     pane.rotation.set(-(Math.PI / 2 - slope), Math.PI, 0);
@@ -198,5 +203,7 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     if (navTex) navTex.needsUpdate = true;
   };
 
+  group.layers.enable(1);
+  group.traverse((object) => { if (object.isMesh) object.layers.set(1); });
   return group;
 }

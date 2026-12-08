@@ -14,7 +14,9 @@ export class CameraRig {
     this.shake = 0;
     this.look = { yaw: 0, pitch: 0 };
     this.drag = { on: false, id: 0, x: 0, y: 0 };
-    this.smooth = { y: 0, pitch: 0 };
+    this.smooth = { y: 0, pitch: 0, roll: 0, heave: 0, longitudinal: 0, lateral: 0 };
+    this.previous = { speed: 0, heading: 0 };
+    this.seatOffset = 0;
     this.onFoot = false;
     this.footYaw = 0;
     this.footPitch = 0;
@@ -22,7 +24,11 @@ export class CameraRig {
     // everything that belongs to the cockpit hangs off this anchor, which follows the car smoothly
     this.anchor = new Group();
     this.anchor.rotation.order = 'YXZ';
+    this.anchor.layers.enable(1);
     stage.scene.add(this.anchor);
+    // Both global lights must illuminate the dedicated cockpit render layer.
+    stage.hemi.layers.enable(1);
+    stage.sun.layers.enable(1);
 
     this.mirrorTarget = LOW_QUALITY ? null : new WebGLRenderTarget(256, 96);
     this.mirrorCamera = new PerspectiveCamera(42, 256 / 96, 0.5, 700);
@@ -52,6 +58,11 @@ export class CameraRig {
       }
     });
     for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (e.pointerId === this.drag.id) this.drag.on = false; });
+    addEventListener('keydown', (e) => {
+      if (this.onFoot || this.mode < 2 || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
+      if (e.key === '[') this.seatOffset = Math.max(-0.08, this.seatOffset - 0.01);
+      else if (e.key === ']') this.seatOffset = Math.min(0.08, this.seatOffset + 0.01);
+    });
   }
 
   get mirrorTexture() { return this.mirrorTarget ? this.mirrorTarget.texture : null; }
@@ -112,12 +123,28 @@ export class CameraRig {
     if (next) this.anchor.add(next);
   }
 
-  update(dt, { def, visual, state, surface, heightAt, throttle }) {
+  update(dt, { def, visual, state, heightAt, throttle }) {
     const { camera } = this.stage;
     const mode = this.mode;
     const heading = [Math.sin(state.h), Math.cos(state.h)];
     const lerpK = 1 - Math.exp(-5 * dt);
     const speedFrac = Math.min(1, Math.abs(state.v) / def.topSpeed);
+    const safeDt = Math.max(1 / 120, dt);
+    const longitudinalAccel = (state.v - this.previous.speed) / safeDt;
+    let headingDelta = state.h - this.previous.heading;
+    while (headingDelta > Math.PI) headingDelta -= Math.PI * 2;
+    while (headingDelta < -Math.PI) headingDelta += Math.PI * 2;
+    const yawRate = headingDelta / safeDt;
+    this.previous.speed = state.v;
+    this.previous.heading = state.h;
+    // Low-pass chassis response: braking pitch, cornering roll and restrained suspension heave.
+    const motionBlend = 1 - Math.exp(-5.5 * dt);
+    const targetPitch = Math.max(-0.045, Math.min(0.065, -longitudinalAccel * 0.0032));
+    const targetRoll = Math.max(-0.055, Math.min(0.055, -yawRate * state.v * 0.0022));
+    this.smooth.pitch += (targetPitch - this.smooth.pitch) * motionBlend;
+    this.smooth.roll += (targetRoll - this.smooth.roll) * motionBlend;
+    const targetHeave = state.air ? 0.018 : Math.max(-0.018, Math.min(0.018, (visual.group.position.y - this.smooth.y) * 0.08));
+    this.smooth.heave += (targetHeave - this.smooth.heave) * (1 - Math.exp(-9 * dt));
 
     this.shake *= Math.exp(-6 * dt);
     if (!this.drag.on) {
@@ -131,14 +158,13 @@ export class CameraRig {
       const group = visual.group;
       const jumped = Math.abs(group.position.y - this.smooth.y) > 4;
       this.smooth.y = jumped ? group.position.y : this.smooth.y + (group.position.y - this.smooth.y) * (1 - Math.exp(-dt * (state.air ? 2 : 9)));
-      this.smooth.pitch += (group.rotation.x * 0.4 - this.smooth.pitch) * (1 - Math.exp(-3 * dt));
-      this.anchor.position.set(group.position.x, this.smooth.y, group.position.z);
-      this.anchor.rotation.set(this.smooth.pitch, state.h, 0);
+      this.anchor.position.set(group.position.x, this.smooth.y + this.smooth.heave, group.position.z);
+      this.anchor.rotation.set(this.smooth.pitch + group.rotation.x * 0.18, state.h, this.smooth.roll);
       this.anchor.updateMatrixWorld();
 
       const local =
-        mode === 3 ? [driverX * 0.4, eye[0] - 0.08, eye[1] + 0.3]
-        : mode === 2 ? [driverX, eye[0], eye[1]]
+        mode === 3 ? [driverX * 0.4, eye[0] - 0.08 + this.seatOffset, eye[1] + 0.3]
+        : mode === 2 ? [driverX, eye[0] + this.seatOffset, eye[1]]
         : [0, eye[0] - 0.05, eye[1] + def.length * 0.38];
       camera.position.copy(this.anchor.localToWorld(new Vector3(local[0], local[1], local[2])));
       const lookQ = new Quaternion().setFromEuler(
@@ -154,9 +180,11 @@ export class CameraRig {
       camera.lookAt(state.x + heading[0] * 5, state.y + 1.4, state.z + heading[1] * 5);
     }
 
-    const jitter = mode ? this.shake * 0.4 : this.shake + (state.air ? 0 : speedFrac * surface.shake);
-    camera.position.x += (Math.random() - 0.5) * jitter;
-    camera.position.y += (Math.random() - 0.5) * jitter;
+    const impactShake = this.shake * (mode ? 0.4 : 1);
+    if (impactShake > 0.0005) {
+      camera.position.y += impactShake * 0.35;
+      camera.position.x += impactShake * 0.12;
+    }
     this.anchor.visible = mode > 1;
 
     // hide the exterior body when sitting inside it
@@ -193,6 +221,14 @@ export class CameraRig {
       renderer.shadowMap.autoUpdate = true;
       this.anchor.visible = true;
     }
+    // World pass excludes the interior, preventing terrain and props from drawing through the dash.
+    camera.layers.set(0);
     renderer.render(scene, camera);
+    if (!this.onFoot && this.mode > 1) {
+      renderer.clearDepth();
+      camera.layers.set(1);
+      renderer.render(scene, camera);
+      camera.layers.set(0);
+    }
   }
 }
