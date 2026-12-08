@@ -6,9 +6,10 @@ import { clamp, smoothstep, makeRng } from '../util/math.js';
 import { createTerrainGeometry, createGroundTexture } from './builders/terrain.js';
 import { placeInstance } from './builders/instancing.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
+import { createAnimalHerd } from './builders/animals.js';
 import {
-  RIVER_RIDGE_ROUTE, buildRiverRidge, riverRidgeHeight, riverRidgeMinimapColor,
-  riverRidgeTrailDistance, riverRidgeWaterAt, riverRidgeRiverDistance,
+  RIVER_RIDGE_ROUTE, FORD_Z, RIVER_Z_MIN, RIVER_Z_MAX, buildRiverRidge, riverRidgeHeight, riverRidgeMinimapColor,
+  riverRidgeTrailDistance, riverRidgeWaterAt, riverRidgeRiverDistance, riverRidgeRouteClear,
 } from './builders/riverRidge.js';
 
 /**
@@ -69,8 +70,8 @@ const heightAt = (x, z) => riverRidgeHeight(baseHeightAt, x, z);
 /** 0 gravel (roads + farmyards), 1 grass/crops, 2 ploughed mud */
 function surfaceAt(x, z) {
   // The ford remains shallow and more predictable than the deeper water either side.
-  if (riverRidgeWaterAt(x, z)) return Math.abs(z + 350) < 6 ? 4 : 3;
-  if (riverRidgeTrailDistance(x, z) < 3.2) return 5;
+  if (riverRidgeWaterAt(x, z)) return Math.abs(z - FORD_Z) < 6 ? 4 : 3;
+  if (riverRidgeTrailDistance(x, z, 3.2) < 3.2) return 5;
   if (farmBlend(x, z) < 0.5 || roadDistance(x, z) < ROAD_HALF_WIDTH) return 0;
   return fieldAt(x, z) === 2 ? 2 : 1;
 }
@@ -85,9 +86,9 @@ function terrainColor(x, z) {
     const patch = 0.035 * Math.sin(x * 0.43 + z * 0.17) * Math.cos(z * 0.31 - x * 0.09);
     return [0.39 + patch, 0.38 + patch * 0.8, 0.33 + patch * 0.55];
   }
-  if (riverRidgeTrailDistance(x, z) < 3.2) return [0.47, 0.36, 0.25];
+  if (riverRidgeTrailDistance(x, z, 3.2) < 3.2) return [0.47, 0.36, 0.25];
   const bankDistance = riverRidgeRiverDistance(x, z);
-  if (z >= -455 && z <= -245 && bankDistance < 17) return [0.44, 0.42, 0.34];
+  if (z >= RIVER_Z_MIN && z <= RIVER_Z_MAX && bankDistance < 17) return [0.44, 0.42, 0.34];
   const shade = 0.88 + 0.12 * Math.sin(x * 0.7) * Math.sin(z * 0.6) + 0.06 * Math.sin(x * 0.11) * Math.cos(z * 0.13);
   const yard = 1 - smoothstep(0.35, 0.75, farmBlend(x, z));
   const road = 1 - smoothstep(ROAD_HALF_WIDTH - 0.8, ROAD_HALF_WIDTH + 0.6, roadDistance(x, z));
@@ -146,7 +147,11 @@ export default {
     ground.receiveShadow = true;
     group.add(ground);
 
-    const riverRidgeRuntime = buildRiverRidge({ group, baseHeightAt, heightAt, low, physics });
+    const riverRidgeRuntime = buildRiverRidge({ group, baseHeightAt, heightAt, low, physics, colliders });
+
+    // ---- animals: grazing herds in the open fields, away from farmyards, roads and the river ------
+    const animalSpot = (x, z) => farmBlend(x, z) >= 1 && roadDistance(x, z) > 6 && riverRidgeRouteClear(x, z, 8);
+    const animalRuntime = createAnimalHerd({ group, heightAt, placeOk: animalSpot, low });
 
     // ---- scatter: trees, rocks, hay bales -----------------------------------------------------
     const TREES = 380, ROCKS = 90, BALES = 70;
@@ -168,7 +173,7 @@ export default {
       if (!free(x, z)) continue;
       const s = 0.8 + rng() * 0.7;
       // Keep the new route readable and drivable. RNG consumption and all other tree placements stay stable.
-      const routeKeepout = riverRidgeWaterAt(x, z) || riverRidgeTrailDistance(x, z) < 13;
+      const routeKeepout = !riverRidgeRouteClear(x, z, 13);
       if (!routeKeepout) {
         put(trunks, visibleTreeCount, x, z, s, 2, 1);
         put(crowns, visibleTreeCount, x, z, s, 5.6, 0.85);
@@ -182,16 +187,16 @@ export default {
     for (const treeMesh of [trunks, crowns, crowns2]) treeMesh.count = visibleTreeCount;
     for (let n = 0; n < ROCKS; ) {
       const [x, z] = spot();
-      if (!free(x, z)) continue;
+      if (!free(x, z) || !riverRidgeRouteClear(x, z, 7)) continue;
       const s = 0.7 + rng() * 1.6;
       put(rocks, n, x, z, s, 0.2, 0.7);
       colliders.addCircle(x, z, s * 0.9);
       n++;
     }
-    for (let n = 0; n < BALES; ) { // only in wheat fields and pasture
+    for (let n = 0; n < BALES; ) { // only in wheat fields and pasture, clear of the river and trail
       const [x, z] = spot();
       const f = fieldAt(x, z);
-      if (!free(x, z) || (f !== 1 && f !== 3)) continue;
+      if (!free(x, z) || (f !== 1 && f !== 3) || !riverRidgeRouteClear(x, z, 7)) continue;
       put(bales, n, x, z, 1, 0.95);
       colliders.addCircle(x, z, 1.1);
       n++;
@@ -212,11 +217,11 @@ export default {
     const nk = (name) => `packs/nature-kit/${name}.glb`;
 
     const treeSpecs = [
-      { id: 'tree-default', file: nk('tree-default'), targetHeight: 7.2, castShadow: true, lod: 'tree', lodDistance: 155, recolor: green(0.34, 0.64, 0.22), weight: 3 },
-      { id: 'tree-oak', file: nk('tree-oak'), targetHeight: 7.6, castShadow: true, lod: 'tree', lodDistance: 155, recolor: green(0.26, 0.56, 0.2), weight: 3 },
-      { id: 'tree-fat', file: nk('tree-fat'), targetHeight: 6.2, castShadow: true, lod: 'tree', lodDistance: 155, recolor: green(0.4, 0.68, 0.26), weight: 2 },
-      { id: 'tree-small', file: nk('tree-small'), targetHeight: 5.6, castShadow: true, lod: 'tree', lodDistance: 155, recolor: green(0.3, 0.6, 0.24), weight: 2 },
-      { id: 'tree-detailed', file: nk('tree-detailed'), targetHeight: 7.4, castShadow: true, lod: 'tree', lodDistance: 155, recolor: green(0.28, 0.58, 0.26), weight: 1 },
+      { id: 'tree-default', file: nk('tree-default'), targetHeight: 7.2, castShadow: true, recolor: green(0.34, 0.64, 0.22), weight: 3 },
+      { id: 'tree-oak', file: nk('tree-oak'), targetHeight: 7.6, castShadow: true, recolor: green(0.26, 0.56, 0.2), weight: 3 },
+      { id: 'tree-fat', file: nk('tree-fat'), targetHeight: 6.2, castShadow: true, recolor: green(0.4, 0.68, 0.26), weight: 2 },
+      { id: 'tree-small', file: nk('tree-small'), targetHeight: 5.6, castShadow: true, recolor: green(0.3, 0.6, 0.24), weight: 2 },
+      { id: 'tree-detailed', file: nk('tree-detailed'), targetHeight: 7.4, castShadow: true, recolor: green(0.28, 0.58, 0.26), weight: 1 },
     ];
     const treePool = treeSpecs.flatMap((t) => Array(t.weight).fill(t.id));
     addInstancedLibrarySet({
@@ -240,14 +245,14 @@ export default {
     ];
     addInstancedLibrarySet({
       ...lib, specs: bushSpecs, fallback: [], category: 'kenney-bushes',
-      placements: scatter(170, free, (x, z) => ({ x, z, yaw: arng() * 6.28, scale: 0.8 + arng() * 0.8, model: bushSpecs[(arng() * 3) | 0].id })),
+      placements: scatter(170, (x, z) => free(x, z) && riverRidgeRouteClear(x, z, 4), (x, z) => ({ x, z, yaw: arng() * 6.28, scale: 0.8 + arng() * 0.8, model: bushSpecs[(arng() * 3) | 0].id })),
     });
 
     // wild flowers in small clusters along the road verges
     const flowerSpecs = ['flower-yellowa', 'flower-purplea', 'flower-reda'].map((id) => (
       { id, file: nk(id), targetHeight: 0.55, castShadow: false, recolor: { grass: [0.3, 0.6, 0.22] } }));
     const flowerPlacements = [];
-    for (const c of scatter(42, (x, z) => { const d = roadDistance(x, z); return d > 4.2 && d < 10 && farmBlend(x, z) >= 1; }, (x, z) => ({ x, z }))) {
+    for (const c of scatter(42, (x, z) => { const d = roadDistance(x, z); return d > 4.2 && d < 10 && farmBlend(x, z) >= 1 && riverRidgeRouteClear(x, z, 4); }, (x, z) => ({ x, z }))) {
       for (let k = 0; k < 3; k++) {
         flowerPlacements.push({ x: c.x + (arng() - 0.5) * 2.2, z: c.z + (arng() - 0.5) * 2.2, yaw: arng() * 6.28, scale: 0.9 + arng() * 0.6, model: flowerSpecs[(arng() * 3) | 0].id });
       }
@@ -285,6 +290,12 @@ export default {
       colliders.addCircle(f.x + 36, f.z - 6, 2.8);
     }
 
-    return riverRidgeRuntime;
+    return {
+      animalSpots: animalRuntime.spots,
+      update(dt, env) {
+        riverRidgeRuntime.update(dt, env);
+        animalRuntime.update(dt, env);
+      },
+    };
   },
 };

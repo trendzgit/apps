@@ -35,7 +35,7 @@ The Kenney Car Kit itself is CC0 and can be downloaded from kenney.nl.
 
 Outback v5 can load a curated subset of the Quaternius Stylized Nature MegaKit through the public `assets/quaternius-nature/` folder in The Wild Between repository. The model files themselves are CC0 1.0, as stated in that repository's `assets/quaternius-nature/LICENSE.txt`; the Wild Between game's MIT code is not copied into Outback Haul.
 
-- Runtime model host: https://cdn.jsdelivr.net/gh/anandin/the-wild-between@main/assets/quaternius-nature/
+- Runtime model host (pinned to a commit in `src/maps/builders/assetSources.js`): https://cdn.jsdelivr.net/gh/anandin/the-wild-between@<commit>/assets/quaternius-nature/
 - Source repository: https://github.com/anandin/the-wild-between
 - Asset license notice: https://raw.githubusercontent.com/anandin/the-wild-between/main/assets/quaternius-nature/LICENSE.txt
 - Selected models: `TwistedTree_2`, `TwistedTree_4`, `TwistedTree_5`, `CommonTree_3`, `CommonTree_4`, `CommonTree_5`, `DeadTree_2`, `Bush_Common`, `Bush_Common_Flowers`, `Grass_Common_Tall`, `Grass_Wispy_Short`, `Rock_Medium_1`, and `Rock_Medium_2`.
@@ -53,7 +53,7 @@ Outback v6 adds a curated set of environment props from Kenney's CC0 model packs
 - Original asset author / publisher: https://kenney.nl/assets (individual packs are linked below).
 - Model mirror and catalog: https://github.com/Hidencod/tge-assets
 - Catalog: https://raw.githubusercontent.com/Hidencod/tge-assets/main/catalog.json
-- Runtime host: `https://cdn.jsdelivr.net/gh/Hidencod/tge-assets@main/`
+- Runtime host (pinned to a commit in `src/maps/builders/assetSources.js`, not `@main`): `https://cdn.jsdelivr.net/gh/Hidencod/tge-assets@<commit>/`
 - Upstream licence: CC0 1.0 (the Kenney model packs).
 
 Selected models used by Outback v6:

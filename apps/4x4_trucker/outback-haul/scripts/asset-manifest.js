@@ -1,8 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const KENNEY_BASE = 'https://cdn.jsdelivr.net/gh/Hidencod/tge-assets@main/';
-const NATURE_BASE = 'https://cdn.jsdelivr.net/gh/anandin/the-wild-between@main/assets/quaternius-nature/';
+import { KENNEY_LIBRARY_BASE as KENNEY_BASE, NATURE_ASSET_BASE as NATURE_BASE } from '../src/maps/builders/assetSources.js';
 
 async function walk(dir) {
   const out = [];

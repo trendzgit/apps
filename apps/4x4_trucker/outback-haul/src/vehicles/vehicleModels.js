@@ -2,10 +2,8 @@ import {
   Group, Mesh, Shape, ExtrudeGeometry, BoxGeometry, TorusGeometry, CylinderGeometry, Box3, Vector3,
   MeshPhysicalMaterial, MeshStandardMaterial, MeshBasicMaterial,
 } from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { getOptimizedAssetUrl, loadGltfWithFallback } from '../util/modelAssetLoader.js';
+import { createModelLoader, getOptimizedAssetUrl, loadGltfWithFallback } from '../util/modelAssetLoader.js';
+import { findWheelNodes, orderWheelsByCorner } from './wheelOrder.js';
 import { lambert } from '../util/materials.js';
 
 /** @returns {{group: Group, wheels: Mesh[], cockpit: Group|null, lamp: any, extOn: boolean|undefined}} */
@@ -171,8 +169,6 @@ function buildDetailedCar(def) {
  * Optional: replace the procedural body with a locally optimized, locally mirrored,
  * or upstream GLB. The procedural body remains visible until the replacement parses.
  */
-const vehicleKtx2ByRenderer = new WeakMap();
-
 export function tryLoadGlb(def, visual, renderer = null) {
   // Keep procedural geometry visible until a complete local/remote GLB has
   // parsed successfully. This makes vehicle upgrades progressive and resilient.
@@ -185,13 +181,23 @@ export function tryLoadGlb(def, visual, renderer = null) {
     const scaleX = def.width / Math.max(size.x, 0.001);
     const scaleZ = def.length / Math.max(size.z, 0.001);
     const scaleY = Math.min(scaleX, scaleZ);
-    const wheelNodes = ['wheel_rr', 'wheel_fr', 'wheel_rl', 'wheel_fl'].map((n) => model.getObjectByName(n));
-    const hasWheels = wheelNodes.every(Boolean);
+    // Bind the model's wheels to the physics corners by where they sit, not by their names. If the
+    // four wheels cannot be identified cleanly, the procedural wheels stay visible instead.
+    model.updateMatrixWorld(true);
+    const centre = box.getCenter(new Vector3());
+    const corners = orderWheelsByCorner(findWheelNodes(model).map((node) => {
+      const c = new Box3().setFromObject(node).getCenter(new Vector3());
+      return { node, x: c.x - centre.x, z: c.z - centre.z };
+    }));
 
     const keep = new Set();
     visual.cockpit?.traverse((o) => keep.add(o));
+    const keepProceduralWheels = new Set();
+    if (!corners) visual.wheels.forEach((w) => w.traverse((o) => keepProceduralWheels.add(o)));
     visual.group.traverse((o) => {
-      if (o.isMesh && !keep.has(o) && !o.userData.keepWhenModelLoaded) { o.visible = false; o.userData.hidden = true; }
+      if (o.isMesh && !keep.has(o) && !keepProceduralWheels.has(o) && !o.userData.keepWhenModelLoaded) {
+        o.visible = false; o.userData.hidden = true;
+      }
     });
 
     model.scale.set(scaleX, scaleY, scaleZ);
@@ -199,25 +205,18 @@ export function tryLoadGlb(def, visual, renderer = null) {
     model.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     visual.group.add(model);
 
-    if (hasWheels) {
-      wheelNodes.forEach((w) => { w.userData.baseY = w.position.y; w.userData.unit = 1 / Math.max(scaleX, scaleZ); });
-      visual.wheels = wheelNodes;
+    if (corners) {
+      // The model is scaled by scaleY vertically, so a travel of d metres is d / scaleY in model space.
+      // (Dividing by max(scaleX, scaleZ) instead under-travelled the wheels whenever those axes differ.)
+      corners.forEach((w) => { w.userData.baseY = w.position.y; w.userData.unit = 1 / scaleY; });
+      visual.wheels = corners;
+    } else {
+      console.info(`[vehicles] ${def.model}: could not identify four wheels in the GLB; keeping procedural wheels.`);
     }
   };
 
   const load = async () => {
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    if (renderer) {
-      let ktx2 = vehicleKtx2ByRenderer.get(renderer);
-      if (!ktx2) {
-        ktx2 = new KTX2Loader();
-        ktx2.setTranscoderPath(new URL('basis/', document.baseURI).href);
-        ktx2.detectSupport(renderer);
-        vehicleKtx2ByRenderer.set(renderer, ktx2);
-      }
-      loader.setKTX2Loader(ktx2);
-    }
+    const loader = createModelLoader(renderer);
 
     const optimized = await getOptimizedAssetUrl(`vehicles/${def.model}.glb`);
     const sources = [optimized, localUrl, def.modelUrl].filter(Boolean);

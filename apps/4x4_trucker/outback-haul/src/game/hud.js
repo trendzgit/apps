@@ -12,8 +12,9 @@ export class Hud {
     this._toast = 0;
   }
 
-  setSpeed(v) { this.el.speed.textContent = v; }
-  setClock(t) { this.el.clock.textContent = t; }
+  // Speed and clock are set every frame; only touch the DOM when the displayed value changes.
+  setSpeed(v) { if (v !== this._speed) { this._speed = v; this.el.speed.textContent = v; } }
+  setClock(t) { if (t !== this._clock) { this._clock = t; this.el.clock.textContent = t; } }
   setVehicle(name) { this.el.vehicle.textContent = name; }
   setMapName(name) { this.el.mapName.textContent = name; }
   setStats(level, cash) { this.el.level.textContent = level; this.el.cash.textContent = cash; }

@@ -1,5 +1,9 @@
 import { CANNON } from './physics.js';
 import { resolveColliders } from './colliders.js';
+import { deriveSuspension, tyreGripFactor } from './suspensionTuning.js';
+import { FIXED_STEP } from './physics.js';
+
+const G = 9.81;
 
 // Sign conventions carried over from the original tuning.
 const ENGINE_SIGN = -1;
@@ -16,6 +20,9 @@ const _axisY = new CANNON.Vec3(0, 1, 0);
  * Owns the chassis body, the wheels and the per-frame driving model (engine, brakes, steering,
  * surface grip, collisions, flip recovery) and writes results into the shared `state` object.
  */
+const UP_AXIS = new CANNON.Vec3(0, 1, 0);
+const FORWARD_AXIS = new CANNON.Vec3(0, 0, 1);
+
 export class VehiclePhysics {
   constructor(physics) {
     this.physics = physics;
@@ -26,12 +33,16 @@ export class VehiclePhysics {
     this.wasAir = false;
     this.lastVy = 0;
     this.lowRange = false;
+    this.baseGrip = 2.2;
+    this.susp = null;
+    this.preStepHook = null;
   }
 
   spawn(def, x, y, z, heading) {
     const { world } = this.physics;
     // Fix: the original called removeFromWorld() without the world, which threw and left the
     // previous vehicle's physics in place after switching/buying a vehicle.
+    if (this.preStepHook) world.removeEventListener('preStep', this.preStepHook);
     if (this.vehicle) this.vehicle.removeFromWorld(world);
 
     this.chassis = new CANNON.Body({
@@ -48,6 +59,7 @@ export class VehiclePhysics {
       indexUpAxis: 1,
       indexForwardAxis: 2,
     });
+    const susp = deriveSuspension(def);
     for (const side of [-1, 1]) {
       for (const end of [-1, 1]) {
         this.vehicle.addWheel({
@@ -57,21 +69,68 @@ export class VehiclePhysics {
           chassisConnectionPointLocal: new CANNON.Vec3((side * def.width) / 2, 0, end * def.length * def.wheelFactor),
           // Longer, slightly more compliant travel lets each wheel follow creek rocks
           // without transmitting every small impact directly into the chassis.
-          suspensionStiffness: def.suspensionStiffness ?? 23,
+          suspensionStiffness: end > 0 ? susp.front.stiffness : susp.rear.stiffness,
           suspensionRestLength: def.suspensionRestLength ?? 0.56,
           maxSuspensionTravel: def.maxSuspensionTravel ?? 0.5,
-          dampingRelaxation: def.dampingRelaxation ?? 2.6,
-          dampingCompression: def.dampingCompression ?? 3.9,
+          dampingRelaxation: end > 0 ? susp.front.rebound : susp.rear.rebound,
+          dampingCompression: end > 0 ? susp.front.compression : susp.rear.compression,
           maxSuspensionForce: def.maxSuspensionForce ?? 1e5,
           frictionSlip: 2.35,
-          rollInfluence: def.rollInfluence ?? 0.035,
+          // How much spring force reaches the body as roll. Cannon's default is far too low for a real body roll.
+          rollInfluence: def.rollInfluence ?? 0.6,
         });
       }
     }
     this.vehicle.addToWorld(world);
+    this.susp = susp;
+    this.preStepHook = () => this._preStep();
+    world.addEventListener('preStep', this.preStepHook);
     this.steer = 0;
     this.flippedTime = 0;
     this.lowRange = false;
+  }
+
+  /**
+   * Runs before every physics substep (cannon's preStep event), so anti-roll forces and tyre grip are applied
+   * each time the world integrates, not once per frame.
+   */
+  _preStep() {
+    const { vehicle, chassis, susp } = this;
+    if (!vehicle || !chassis || !susp) return;
+    const infos = vehicle.wheelInfos;
+    const compression = (w) => (w.isInContact ? Math.max(0, w.suspensionRestLength - w.suspensionLength) : 0);
+
+    // Anti-roll bars: a force pair between the two wheels of an axle that resists differences in compression.
+    // Wheel index: 0 rear, 1 front, 2 rear, 3 front, paired left-right as [0,2] (rear) and [1,3] (front).
+    for (const [a, b, kappa] of [[0, 2, susp.arbRear], [1, 3, susp.arbFront]]) {
+      const f = chassis.mass * kappa * (compression(infos[a]) - compression(infos[b]));
+      if (f === 0) continue;
+      const up = chassis.vectorToWorldFrame(UP_AXIS);
+      // The bar pushes the more-compressed (outer) wheel down and the other up, which opposes roll.
+      const pull = [[infos[a], 1], [infos[b], -1]];
+      for (const [w, sign] of pull) {
+        const point = chassis.pointToWorldFrame(w.chassisConnectionPointLocal);
+        chassis.applyForce(up.scale(sign * f), point.vsub(chassis.position));
+      }
+    }
+
+    // Tyres: a wheel that slides sideways loses grip (see tyreGripFactor). Peak grip is unchanged.
+    const fwd = chassis.vectorToWorldFrame(FORWARD_AXIS);
+    const up = chassis.vectorToWorldFrame(UP_AXIS);
+    for (let i = 0; i < 4; i++) {
+      const w = infos[i];
+      const contact = w.raycastResult?.hitPointWorld;
+      if (!w.isInContact || !contact) { w.frictionSlip = this.baseGrip; continue; }
+      const steer = new CANNON.Quaternion().setFromAxisAngle(up, w.steering || 0);
+      const wheelFwd = steer.vmult(fwd);
+      const wheelLat = up.cross(wheelFwd);
+      const v = chassis.getVelocityAtWorldPoint(contact, new CANNON.Vec3());
+      const along = Math.abs(v.dot(wheelFwd));
+      const across = Math.abs(v.dot(wheelLat));
+      // Floor the speed in the slip-angle maths so a stationary wheel does not read as fully sliding.
+      const slipAngle = Math.atan2(across, Math.max(along, 1));
+      w.frictionSlip = this.baseGrip * tyreGripFactor(slipAngle);
+    }
   }
 
   setLowRange(enabled) {
@@ -118,7 +177,9 @@ export class VehiclePhysics {
     chassis.linearDamping = 0.02 + 0.06 * (surface.drag - 1);
 
     let engine = 0;
-    let brake = mass * 0.04 * surface.drag; // light engine braking while coasting
+    // Brake and coast forces are in newtons, but cannon's setBrake takes an impulse per physics step, so they are
+    // converted with FIXED_STEP below. (Used as impulses directly, coasting dragged the car at 0.26 g.)
+    let brake = mass * G * 0.02 * surface.drag; // light engine braking while coasting, about 0.02 g
     const offroad = !!surface.offroad;
     const lowRangeRatio = this.lowRange ? 1.62 : 1;
     const speedLimit = def.topSpeed * (this.lowRange ? 0.38 : 1);
@@ -129,7 +190,7 @@ export class VehiclePhysics {
       brake = 0;
     }
     if (input.br) {
-      if (forwardSpeed > 1.5) brake = mass * 0.7;
+      if (forwardSpeed > 1.5) brake = mass * G * 0.9; // about 0.9 g, limited by the tyres in practice
       else {
         engine = -mass * def.power * 0.25 * Math.max(0, 1 + forwardSpeed / 12) * (this.lowRange ? 1.42 : 1) * surfaceTorque;
         brake = 0;
@@ -149,8 +210,10 @@ export class VehiclePhysics {
     for (let i = 0; i < 4; i++) {
       // Every wheel remains driven; low range increases torque, not the top-speed target.
       vehicle.applyEngineForce((ENGINE_SIGN * engine) / 4, i);
-      vehicle.setBrake(brake / 4, i);
-      vehicle.wheelInfos[i].frictionSlip = (offroad ? 2.45 : 2.2) * grip * (this.lowRange ? 1.06 : 1);
+      vehicle.setBrake((brake / 4) * FIXED_STEP, i);
+      // Friction coefficient: about 1.0 on gravel and 0.9 on tarmac. The previous 2.2 to 2.45 gave 2.4 g of lateral
+      // grip, which is an arcade figure. Surface grip still scales it (mud is lower, grass and rock sit between).
+      this.baseGrip = (offroad ? 1.0 : 0.9) * grip * (this.lowRange ? 1.06 : 1); // tyres adjust this per substep in _preStep
       if (i & 1) vehicle.setSteeringValue(STEER_SIGN * this.steer, i);
     }
 

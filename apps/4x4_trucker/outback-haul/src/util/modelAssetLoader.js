@@ -1,6 +1,32 @@
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+
 // Shared asynchronous GLB/glTF loader queue. Keeping a small global cap avoids
 // spikes when a map requests several scenery categories at the same time.
 const MAX_PARALLEL_MODEL_LOADS = 3;
+const ktx2ByRenderer = new WeakMap();
+
+/**
+ * The one GLTF loader setup used by vehicles, scenery and street cars: Meshopt geometry, plus KTX2
+ * textures when a renderer is supplied (one transcoder per renderer, shared).
+ */
+export function createModelLoader(renderer = null) {
+  const loader = new GLTFLoader();
+  loader.setCrossOrigin('anonymous');
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  if (renderer) {
+    let ktx2 = ktx2ByRenderer.get(renderer);
+    if (!ktx2) {
+      ktx2 = new KTX2Loader();
+      ktx2.setTranscoderPath(new URL('basis/', document.baseURI).href);
+      ktx2.detectSupport(renderer);
+      ktx2ByRenderer.set(renderer, ktx2);
+    }
+    loader.setKTX2Loader(ktx2);
+  }
+  return loader;
+}
 let activeLoads = 0;
 const loadQueue = [];
 let manifestPromise = null;

@@ -31,6 +31,8 @@ npm run build:single   # dist-single/  (ONE index.html, like the original)
 npm run check:entries  # the two entry pages must have the same HUD markup
 npm run assets:sync    # mirror only the models referenced by this project
 npm run assets:verify # check static + Vite model mirrors and decoder files
+npm run check         # lint + unit tests + production build + entry sync (run before deploying)
+npm run test:e2e      # browser smoke tests (needs: npx playwright install chromium)
 npm run assets:compress # create optional Meshopt + KTX2 optimized copies
 ```
 

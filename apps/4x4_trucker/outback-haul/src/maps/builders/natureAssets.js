@@ -1,17 +1,13 @@
 import { Box3, Group, InstancedMesh, NoColorSpace, Object3D } from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { createSpatialInstanceTiles, spatiallyTileFallbacks, DEFAULT_SCENERY_TILE_SIZE } from './spatialTiles.js';
-import { getOptimizedAssetUrl, loadGltfWithFallback } from '../../util/modelAssetLoader.js';
+import { createModelLoader, getOptimizedAssetUrl, loadGltfWithFallback } from '../../util/modelAssetLoader.js';
 
 // Selected Quaternius Stylized Nature MegaKit models, distributed as CC0 assets
 // in The Wild Between repository. The original game/code is not imported here.
-export const NATURE_ASSET_BASE =
-  'https://cdn.jsdelivr.net/gh/anandin/the-wild-between@main/assets/quaternius-nature/';
+export { NATURE_ASSET_BASE } from './assetSources.js';
+import { NATURE_ASSET_BASE } from './assetSources.js';
 
 const VERSION_TAG = 'outback-haul-v5-20261126';
-const ktx2ByRenderer = new WeakMap();
 const dummy = new Object3D();
 
 async function loadModel(loader, name) {
@@ -45,19 +41,7 @@ export async function addInstancedNatureSet({
   if (!placements.length || !specs.length) return false;
   const fallbackRoots = spatiallyTileFallbacks(group, fallbacks, DEFAULT_SCENERY_TILE_SIZE);
 
-  const loader = new GLTFLoader();
-  loader.setCrossOrigin('anonymous');
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  if (group.userData.renderer) {
-    let ktx2 = ktx2ByRenderer.get(group.userData.renderer);
-    if (!ktx2) {
-      ktx2 = new KTX2Loader();
-      ktx2.setTranscoderPath(new URL('basis/', document.baseURI).href);
-      ktx2.detectSupport(group.userData.renderer);
-      ktx2ByRenderer.set(group.userData.renderer, ktx2);
-    }
-    loader.setKTX2Loader(ktx2);
-  }
+  const loader = createModelLoader(group.userData.renderer);
   // Local mirrored glTFs are preferred; loadModel falls back to the upstream source.
 
   let loaded;

@@ -14,6 +14,7 @@ import { VEHICLES, createStreetVehicleDef } from '../vehicles/vehicleDefs.js';
 import { createVehicleVisual, tryLoadGlb } from '../vehicles/vehicleModels.js';
 import { createCockpit } from '../vehicles/cockpit.js';
 import { MAPS, getMap } from '../maps/index.js';
+import { MAP_LINKS, edgeCrossed, arrivalPoint, drivableArrival } from '../maps/edges.js';
 import { loadSave, persist, mapProgress } from './save.js';
 import { Hud } from './hud.js';
 import { Input } from './input.js';
@@ -306,7 +307,17 @@ export function createGame() {
     jobs.cancel(true);
   }
 
-  function loadMap(next, routeId = null) {
+  // Driving off a linked edge loads the neighbouring map and places the car on its matching edge.
+  function travelTo(side) {
+    const next = MAPS.find((m) => m.id === MAP_LINKS[map.id]?.[side]);
+    if (!next) return;
+    const arrival = drivableArrival(next, arrivalPoint(side, next.bound, state.x, state.z), side);
+    arrival.h = state.h;
+    hud.toast('Driving into ' + next.name + '…');
+    loadMap(next, null, arrival);
+  }
+
+  function loadMap(next, routeId = null, arrival = null) {
     const selectedRoute = (next.routes || []).find((route) => route.id === routeId) || null;
     const selectedSpawn = selectedRoute?.spawn || next.spawn;
     loading = true;
@@ -342,7 +353,8 @@ export function createGame() {
       save.lastMap = map.id;
       persist(save);
 
-      Object.assign(state, { x: selectedSpawn.x, z: selectedSpawn.z, h: selectedSpawn.h, v: 0, ss: 0 });
+      const placement = arrival || selectedSpawn;
+      Object.assign(state, { x: placement.x, z: placement.z, h: placement.h, v: 0, ss: 0 });
       if (!save.owned[vehicleIndex]) vehicleIndex = save.owned.findIndex(Boolean);
       selectVehicle(vehicleIndex);
       hud.setLowRange(false);
@@ -570,6 +582,8 @@ export function createGame() {
       const surface = map.surfaces[map.surfaceAt(state.x, state.z)];
       const throttle = input.held.g;
       vehiclePhysics.step(def, visual, state, input.drive, surface, dt, colliders, map, dynamics);
+      const crossed = edgeCrossed(map.id, map.bound, state.x, state.z);
+      if (crossed && !loading) travelTo(crossed);
       if (state.hit > 2 || state.land > 3) {
         const force = Math.max(state.hit, state.land);
         audio.thud(force);
@@ -636,9 +650,6 @@ export function createGame() {
       night: atmosphere.night, camera: stage.camera,
       player: state, vehicle: activeVehicleDef, gameMode,
     });
-    if (mapGroup?.userData.lodControllers?.length) {
-      for (const updateLod of mapGroup.userData.lodControllers) updateLod(stage.camera.position);
-    }
 
     hud.setClock(atmosphere.clockText);
     hud.setSpeed(Math.round(Math.abs(player.v) * 3.6));

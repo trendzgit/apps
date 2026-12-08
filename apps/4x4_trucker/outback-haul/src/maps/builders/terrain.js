@@ -12,6 +12,18 @@ export function createTerrainGeometry({ size, segments, heightAt, colorAt }) {
     const c = colorAt(x, z);
     colors[i * 3] = c[0]; colors[i * 3 + 1] = c[1]; colors[i * 3 + 2] = c[2];
   }
+  // Split every grid cell along the same diagonal cannon's Heightfield uses (bottom-left to top-right).
+  // PlaneGeometry splits top-left to bottom-right, so on steep banks the drawn ground sat up to 30 cm
+  // away from the surface the car drives on. Same vertices, only the triangles change.
+  const row = segments + 1;
+  const index = [];
+  for (let iy = 0; iy < segments; iy++) {
+    for (let ix = 0; ix < segments; ix++) {
+      const a = ix + row * iy, b = ix + row * (iy + 1), c = ix + 1 + row * (iy + 1), d = ix + 1 + row * iy;
+      index.push(a, b, c, a, c, d);
+    }
+  }
+  geo.setIndex(index);
   geo.setAttribute('color', new BufferAttribute(colors, 3));
   geo.computeVertexNormals();
   return geo;

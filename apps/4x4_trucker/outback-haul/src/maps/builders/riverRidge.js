@@ -10,15 +10,16 @@ import { CANNON } from '../../engine/physics.js';
 export const RIVER_RIDGE_ROUTE = {
   id: 'river-ridge',
   name: 'River & Ridge',
-  tagline: 'Cross the shallow ford, then climb the winding hillside trail.',
+  tagline: 'Cross the shallow ford, climb the winding hillside trail, then switch back down the far side.',
   spawn: { x: -440, z: -350, h: Math.PI / 2, name: 'River & Ridge Trailhead' },
 };
 
-const FORD_Z = -350;
-const RIVER_Z_MIN = -455;
-const RIVER_Z_MAX = -245;
-const RIVER_HALF_WIDTH = 6.8;
-const TRAIL_POINTS = [
+// River layout constants are exported so the map's terrain colour and surface code use the same values.
+export const FORD_Z = -350;
+export const RIVER_Z_MIN = -455;
+export const RIVER_Z_MAX = -245;
+export const RIVER_HALF_WIDTH = 6.8;
+export const TRAIL_POINTS = [
   // Straight, readable approach through the shallow ford.
   [-440, -350], [-416, -350], [-392, -349], [-368, -350], [-344, -350],
   [-320, -350], [-300, -347],
@@ -29,6 +30,11 @@ const TRAIL_POINTS = [
   [-234, -320], [-254, -320], [-274, -320], [-290, -320],
   [-302, -325], [-310, -335], [-312, -347], [-309, -360], [-300, -372], [-286, -382], [-270, -388],
   [-250, -390], [-230, -390], [-210, -390], [-190, -390], [-178, -386],
+  // Far-side switchbacks: the road drops down the east flank of the ridge in three hairpins.
+  // Checked for grade (max 21%, below the hillside), clearance from the rest of the road (16 m+),
+  // and the river and farmyards (none crossed).
+  [-164, -390], [-150, -390], [-138, -388], [-130, -378], [-130, -368], [-146, -366], [-160, -364],
+  [-168, -356], [-160, -346], [-140, -344], [-120, -342], [-112, -334], [-124, -322], [-144, -322],
 ];
 
 // Meandering centreline; the two sine waves make a broad bend and a smaller counter-bend.
@@ -70,10 +76,50 @@ function segmentDistance(x, z, a, b) {
   const t = len2 > 0 ? clamp(((x - a.x) * dx + (z - a.z) * dz) / len2) : 0;
   return Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
 }
-export function riverRidgeTrailDistance(x, z) {
+// Every trail segment with its axis-aligned bounds, built once. A segment's bounds are never nearer to
+// a point than the segment itself, so skipping any segment whose bounds are already farther than the
+// best hit gives exactly the same answer as scanning them all, at a fraction of the cost.
+const trailSegments = [];
+for (let i = 1; i < trailSamples.length; i++) {
+  const a = trailSamples[i - 1], b = trailSamples[i];
+  trailSegments.push({
+    a, b,
+    minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x),
+    minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z),
+  });
+}
+
+// Bounds of the whole trail: a point this far from them is far from every segment.
+const trailBounds = trailSegments.reduce(
+  (b, s) => ({ minX: Math.min(b.minX, s.minX), maxX: Math.max(b.maxX, s.maxX), minZ: Math.min(b.minZ, s.minZ), maxZ: Math.max(b.maxZ, s.maxZ) }),
+  { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity },
+);
+
+/**
+ * Distance from (x, z) to the drivable trail centreline.
+ * With a `cutoff`, the exact distance is returned when it is <= cutoff, and Infinity otherwise. Every caller
+ * only compares against a threshold, so this gives the same answers while skipping almost all the work for
+ * points far from the trail (most of the valley).
+ */
+export function riverRidgeTrailDistance(x, z, cutoff = Infinity) {
+  const bx = Math.max(trailBounds.minX - x, 0, x - trailBounds.maxX);
+  const bz = Math.max(trailBounds.minZ - z, 0, z - trailBounds.maxZ);
+  if (Math.hypot(bx, bz) > cutoff) return Infinity;
   let best = Infinity;
-  for (let i = 1; i < trailSamples.length; i++) best = Math.min(best, segmentDistance(x, z, trailSamples[i - 1], trailSamples[i]));
-  return best;
+  const limit2 = cutoff * cutoff;
+  for (const s of trailSegments) {
+    const ex = Math.max(s.minX - x, 0, x - s.maxX);
+    const ez = Math.max(s.minZ - z, 0, z - s.maxZ);
+    const lb2 = ex * ex + ez * ez;
+    if (lb2 > limit2 || lb2 >= best * best) continue; // cannot be within the cutoff, or cannot beat the best
+    best = Math.min(best, segmentDistance(x, z, s.a, s.b));
+  }
+  return best > cutoff ? Infinity : best;
+}
+
+/** True when (x, z) is outside the river channel and at least `margin` metres from the drivable trail. */
+export function riverRidgeRouteClear(x, z, margin = 0) {
+  return !riverRidgeWaterAt(x, z) && riverRidgeTrailDistance(x, z, margin) >= margin;
 }
 export function riverRidgeWaterAt(x, z) {
   return z >= RIVER_Z_MIN && z <= RIVER_Z_MAX && riverDistance(x, z) <= RIVER_HALF_WIDTH;
@@ -90,7 +136,7 @@ export function riverRidgeWaterHeight(baseHeightAt, x, z) {
 }
 export function riverRidgeMinimapColor(baseColor, x, z) {
   if (riverRidgeWaterAt(x, z)) return [78 / 255, 151 / 255, 166 / 255];
-  if (riverRidgeTrailDistance(x, z) < 4.4) return [135 / 255, 103 / 255, 72 / 255];
+  if (riverRidgeTrailDistance(x, z, 4.4) < 4.4) return [135 / 255, 103 / 255, 72 / 255];
   if (riverDistance(x, z) < 15 && z >= RIVER_Z_MIN && z <= RIVER_Z_MAX) return [104 / 255, 112 / 255, 91 / 255];
   return baseColor;
 }
@@ -335,9 +381,9 @@ function animateWaterSurface(geometry, flow) {
   geometry.computeVertexNormals();
 }
 
-function addRiverRocks(group, heightAt, low) {
+function addRiverRocks(group, heightAt, low, colliders) {
   const rng = makeRng(934);
-  const count = low ? 30 : 54;
+  const count = low ? 40 : 80;
   const mesh = new InstancedMesh(
     new DodecahedronGeometry(1, 0),
     new MeshStandardMaterial({ color: 0xffffff, roughness: 0.97, metalness: 0.01 }),
@@ -352,6 +398,7 @@ function addRiverRocks(group, heightAt, low) {
     const inStream = i % 2 === 1;
     const x = riverCenterX(z) + side * (inStream ? 1.2 + rng() * 2.7 : 7.2 + rng() * 3.8);
     const s = inStream ? 0.3 + rng() * 0.35 : 0.45 + rng() * 0.8;
+    if (riverRidgeTrailDistance(x, z, 4) < 4) continue;
     dummy.position.set(x, heightAt(x, z) + s * (inStream ? 0.1 : 0.27), z);
     dummy.rotation.set(rng() * 0.4, rng() * 6.28, rng() * 0.4);
     dummy.scale.set(s * 1.15, s * (inStream ? 0.45 : 0.7), s);
@@ -359,6 +406,53 @@ function addRiverRocks(group, heightAt, low) {
     mesh.setMatrixAt(used, dummy.matrix);
     const tint = [0x6f7777, 0x879295, 0x9a9b91, 0x777e80][(rng() * 4) | 0];
     mesh.setColorAt(used, new Color(tint));
+    // Stream rocks sit where the car drives, so they are solid. Bank rocks are scenery only.
+    if (inStream) colliders?.addCircle(x, z, s * 0.9);
+    used++;
+  }
+  mesh.count = used;
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  mesh.castShadow = !low;
+  mesh.receiveShadow = !low;
+  group.add(mesh);
+}
+
+/**
+ * Solid boulders along the hillside road. Each sits at least 5.6 m from every part of the road, so a car
+ * on the road (2.35 m half width, 3.05 m with the shoulder) can never touch one; they only stop a car that
+ * leaves the road on the slope.
+ */
+function addTrailBoulders(group, heightAt, colliders, low) {
+  const rng = makeRng(4417);
+  const count = low ? 14 : 26;
+  const mesh = new InstancedMesh(
+    new DodecahedronGeometry(1, 0),
+    new MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0.01 }),
+    count,
+  );
+  const palette = [0x7b7f78, 0x8d9087, 0x6c716f, 0x9b9a8e];
+  const dummy = new Object3D();
+  let used = 0;
+  for (let tries = 0; used < count && tries < count * 60; tries++) {
+    const t = rng();
+    const p = curve.getPointAt(t);
+    const tangent = curve.getTangentAt(t).normalize();
+    const side = rng() < 0.5 ? -1 : 1;
+    const offset = 5.6 + rng() * 2.6;
+    const x = p.x + tangent.z * offset * side;
+    const z = p.z - tangent.x * offset * side;
+    if (riverRidgeTrailDistance(x, z, 5.6) < 5.6) continue;
+    if (riverRidgeWaterAt(x, z) || riverRidgeRiverDistance(x, z) < RIVER_HALF_WIDTH + 4) continue;
+    const s = 0.5 + rng() * 0.55;
+    dummy.position.set(x, heightAt(x, z) + s * 0.3, z);
+    dummy.rotation.set(rng() * 0.3, rng() * Math.PI * 2, rng() * 0.3);
+    dummy.scale.set(s * (1.1 + rng() * 0.4), s * 0.7, s * (0.95 + rng() * 0.2));
+    dummy.updateMatrix();
+    mesh.setMatrixAt(used, dummy.matrix);
+    mesh.setColorAt(used, new Color(palette[(rng() * palette.length) | 0]));
+    colliders?.addCircle(x, z, s * 0.95);
     used++;
   }
   mesh.count = used;
@@ -392,7 +486,7 @@ function addRiverbankDetails(group, heightAt, low) {
     const z = RIVER_Z_MIN + 9 + rng() * (RIVER_Z_MAX - RIVER_Z_MIN - 18);
     const side = rng() < 0.5 ? -1 : 1;
     const x = riverCenterX(z) + side * (8.0 + rng() * 7.5);
-    if (riverRidgeTrailDistance(x, z) < 8.2) continue;
+    if (riverRidgeTrailDistance(x, z, 8.2) < 8.2) continue;
     const scale = 0.48 + rng() * 0.75;
     dummy.position.set(x, heightAt(x, z) + scale * 0.46, z);
     dummy.rotation.set((rng() - 0.5) * 0.16, rng() * Math.PI * 2, (rng() - 0.5) * 0.16);
@@ -432,7 +526,7 @@ function addRiverbankDetails(group, heightAt, low) {
       x = p.x + tangent.z * offset * sign;
       z = p.z - tangent.x * offset * sign;
     }
-    if (riverRidgeWaterAt(x, z) || riverRidgeTrailDistance(x, z) < 3.7) continue;
+    if (riverRidgeWaterAt(x, z) || riverRidgeTrailDistance(x, z, 3.7) < 3.7) continue;
     const h = 0.52 + rng() * 0.82;
     dummy.position.set(x, heightAt(x, z) + h * 0.46, z);
     dummy.rotation.set((rng() - 0.5) * 0.16, rng() * Math.PI * 2, (rng() - 0.5) * 0.16);
@@ -502,7 +596,7 @@ function addRidgeOutcrops(group, heightAt, low) {
     const offset = 6.8 + rng() * 4.2;
     const x = p.x + tangent.z * offset * side;
     const z = p.z - tangent.x * offset * side;
-    if (riverRidgeTrailDistance(x, z) < 5.8) continue;
+    if (riverRidgeTrailDistance(x, z, 5.8) < 5.8) continue;
     const scale = 0.42 + rng() * 0.82;
     dummy.position.set(x, heightAt(x, z) + scale * 0.28, z);
     dummy.rotation.set(rng() * 0.28, rng() * Math.PI * 2, rng() * 0.28);
@@ -560,11 +654,11 @@ function addFordRockObstacles(group, baseHeightAt, physics) {
   group.add(mesh);
 }
 
-function createSplashPool(group, low = false) {
+export function createSplashPool(group, low = false) {
   const texture = makeSplashTexture();
   const pool = [];
   // Keep a tiny splash pool on low-quality phones; only reduce particle count.
-  const splashCount = low ? 4 : 12;
+  const splashCount = low ? 6 : 20;
   for (let i = 0; i < splashCount; i++) {
     const sprite = new Sprite(new SpriteMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0, color: 0xe1f8fb }));
     sprite.visible = false;
@@ -621,17 +715,20 @@ function createSplashPool(group, low = false) {
   let next = 0;
   let rippleNext = 0;
   let cooldown = 0;
-  const spawn = (x, z, y, speed, side, forwardX, forwardZ, rightX, rightZ) => {
+  let wasWet = false;
+  // power > 1 is used for the ford-entry burst: taller, wider, longer-lived spray.
+  const spawn = (x, z, y, speed, side, forwardX, forwardZ, rightX, rightZ, power = 1) => {
     if (pool.length) {
       const p = pool[next++ % pool.length];
       const u = p.userData;
       const direction = Math.sign(speed) || 1;
-      const outward = side * (0.42 + Math.random() * 0.28);
-      u.life = 0.46 + Math.random() * 0.16;
-      u.vy = 1.0 + Math.random() * 1.25 + Math.min(1.0, Math.abs(speed) * 0.025);
-      u.vx = rightX * outward - forwardX * direction * (0.32 + Math.random() * 0.3);
-      u.vz = rightZ * outward - forwardZ * direction * (0.32 + Math.random() * 0.3);
-      u.size = 0.3 + Math.random() * 0.32;
+      const outward = side * (0.7 + Math.random() * 0.5) * power;
+      u.maxLife = (0.7 + Math.random() * 0.2) * Math.sqrt(power);
+      u.life = u.maxLife;
+      u.vy = (1.6 + Math.random() * 1.6 + Math.min(1.4, Math.abs(speed) * 0.035)) * power;
+      u.vx = rightX * outward - forwardX * direction * (0.55 + Math.random() * 0.5);
+      u.vz = rightZ * outward - forwardZ * direction * (0.55 + Math.random() * 0.5);
+      u.size = (0.5 + Math.random() * 0.5) * (0.85 + 0.15 * power);
       // Keep spray above both the water body and the animated flow overlay.
       p.position.set(x, y + 0.17, z);
       p.scale.set(u.size, u.size * 1.25, 1);
@@ -658,6 +755,23 @@ function createSplashPool(group, low = false) {
       const vehicle = env.vehicle;
       // player.v is m/s. A low threshold keeps splashes and wakes visible during slow 4L crawling.
       const speed = Math.abs(player?.v || 0);
+      // Driving into the water throws a burst from the front of the car, not just a trickle from the wheels.
+      const wet = !!(player && env.gameMode === 'vehicle' && isWater(player.x, player.z));
+      if (wet && !wasWet && speed > 1.5) {
+        const h = player.h || 0;
+        const forwardX = Math.sin(h), forwardZ = Math.cos(h);
+        const rightX = Math.cos(h), rightZ = -Math.sin(h);
+        const reach = (vehicle?.length || 4.4) * 0.45;
+        for (let k = 0; k < 6; k++) {
+          const side = k % 2 ? 1 : -1;
+          const along = reach * (0.4 + (k >> 1) * 0.3);
+          const x = player.x + forwardX * along + rightX * side * 0.9;
+          const z = player.z + forwardZ * along + rightZ * side * 0.9;
+          spawn(x, z, waterHeight(x, z), player.v, side, forwardX, forwardZ, rightX, rightZ, 1.8);
+        }
+        cooldown = 0.2;
+      }
+      wasWet = wet;
       if (player && env.gameMode === 'vehicle' && speed > 0.07 && cooldown <= 0) {
         const h = player.h || 0;
         const forwardX = Math.sin(h), forwardZ = Math.cos(h);
@@ -688,7 +802,7 @@ function createSplashPool(group, low = false) {
         p.position.y += u.vy * dt;
         p.position.z += u.vz * dt;
         u.vy -= 4.0 * dt;
-        const fade = clamp(u.life / 0.62);
+        const fade = clamp(u.life / u.maxLife);
         p.material.opacity = fade * 0.62;
         const grow = 1 + (1 - fade) * 0.9;
         p.scale.set(u.size * grow, u.size * grow * 1.25, 1);
@@ -719,18 +833,22 @@ function createSplashPool(group, low = false) {
   };
 }
 
-export function buildRiverRidge({ group, baseHeightAt, heightAt, low, physics }) {
+export function buildRiverRidge({ group, baseHeightAt, heightAt, low, physics, colliders }) {
   const trailTexture = makeTrailTexture();
+  // The car drives on the physics heightfield, so the dry road ribbons are drawn from that same surface.
+  // They used the analytic height before, which left the tyres about 8.5 cm inside the trail. The lift
+  // above the surface is now small (3 cm) and only exists to avoid z-fighting.
+  const drivenHeightAt = physics?.surfaceHeight ? (x, z) => physics.surfaceHeight(x, z) : heightAt;
 
   // A compact gravel shoulder makes the narrow hillside road read clearly against the slope.
-  const shoulder = new Mesh(buildRibbon(heightAt, baseHeightAt, 3.05, 0.035), new MeshStandardMaterial({
+  const shoulder = new Mesh(buildRibbon(drivenHeightAt, baseHeightAt, 3.05, 0.02), new MeshStandardMaterial({
     color: 0x81745f, map: trailTexture, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1,
   }));
   shoulder.receiveShadow = true;
   shoulder.castShadow = false;
   group.add(shoulder);
 
-  const trail = new Mesh(buildRibbon(heightAt, baseHeightAt, 2.35, 0.085), new MeshStandardMaterial({
+  const trail = new Mesh(buildRibbon(drivenHeightAt, baseHeightAt, 2.35, 0.03), new MeshStandardMaterial({
     color: 0xb99a70, map: trailTexture, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2,
   }));
   trail.receiveShadow = true;
@@ -773,7 +891,8 @@ export function buildRiverRidge({ group, baseHeightAt, heightAt, low, physics })
   flowOverlay.frustumCulled = false;
   group.add(flowOverlay);
 
-  addRiverRocks(group, heightAt, low);
+  addRiverRocks(group, heightAt, low, colliders);
+  addTrailBoulders(group, heightAt, colliders, low);
   addRiverbankDetails(group, heightAt, low);
   addRidgeOutcrops(group, heightAt, low);
   addFordRockObstacles(group, baseHeightAt, physics);
