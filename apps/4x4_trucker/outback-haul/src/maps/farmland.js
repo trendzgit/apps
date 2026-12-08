@@ -7,9 +7,12 @@ import { createTerrainGeometry, createGroundTexture } from './builders/terrain.j
 import { placeInstance } from './builders/instancing.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
 import { createAnimalHerd } from './builders/animals.js';
+import { createRiverWildlife } from './builders/riverWildlife.js';
 import {
-  RIVER_RIDGE_ROUTE, FORD_Z, RIVER_Z_MIN, RIVER_Z_MAX, buildRiverRidge, riverRidgeHeight, riverRidgeMinimapColor,
+  RIVER_RIDGE_ROUTE, FORD_Z, RIVER_Z_MIN, RIVER_Z_MAX, RIVER_HALF_WIDTH,
+  buildRiverRidge, riverRidgeHeight, riverRidgeMinimapColor,
   riverRidgeTrailDistance, riverRidgeWaterAt, riverRidgeRiverDistance, riverRidgeRouteClear,
+  riverRidgeCenterX, riverRidgeWaterHeight,
 } from './builders/riverRidge.js';
 
 /**
@@ -153,6 +156,28 @@ export default {
     const animalSpot = (x, z) => farmBlend(x, z) >= 1 && roadDistance(x, z) > 6 && riverRidgeRouteClear(x, z, 8);
     const animalRuntime = createAnimalHerd({ group, heightAt, placeOk: animalSpot, low });
 
+    // A small wild herd uses the riverbank and lower ridge, but never spawns in the
+    // channel or on the narrow driving line. It reuses the same tested flee/wander AI.
+    const riverBankSpot = (x, z) => {
+      const bank = riverRidgeRiverDistance(x, z);
+      return z >= RIVER_Z_MIN + 5 && z <= RIVER_Z_MAX - 5
+        && bank > RIVER_HALF_WIDTH + 3 && bank < 27
+        && riverRidgeTrailDistance(x, z, 13) > 13;
+    };
+    const ridgeAnimalRuntime = createAnimalHerd({
+      group, heightAt, placeOk: riverBankSpot, low, seed: 6137,
+      speciesPlan: [['deer', 3], ['fox', 2]],
+      lowSpeciesPlan: [['deer', 1], ['fox', 1]],
+      bounds: { minX: -390, maxX: -270, minZ: RIVER_Z_MIN + 5, maxZ: RIVER_Z_MAX - 5 },
+      herdSpacing: 42,
+    });
+
+    const waterfowlRuntime = createRiverWildlife({
+      group, low, waterAt: riverRidgeWaterAt,
+      waterHeightAt: (x, z) => riverRidgeWaterHeight(baseHeightAt, x, z),
+      centerXAt: riverRidgeCenterX,
+    });
+
     // ---- scatter: trees, rocks, hay bales -----------------------------------------------------
     const TREES = 380, ROCKS = 90, BALES = 70;
     const trunks = new InstancedMesh(new CylinderGeometry(0.3, 0.45, 4, 6), lambert(0x6b4f3a), TREES);
@@ -291,10 +316,13 @@ export default {
     }
 
     return {
-      animalSpots: animalRuntime.spots,
+      animalSpots: [...animalRuntime.spots, ...ridgeAnimalRuntime.spots],
+      waterfowlSpots: waterfowlRuntime.spots,
       update(dt, env) {
         riverRidgeRuntime.update(dt, env);
         animalRuntime.update(dt, env);
+        ridgeAnimalRuntime.update(dt, env);
+        waterfowlRuntime.update(dt, env);
       },
     };
   },

@@ -87,13 +87,14 @@ test('anti-roll bars reduce body roll in a steady corner', () => {
   // makes the two sides' compression differ.
   const cornerRoll = (factor) => {
     const car = makeCar({ y: 1.0 });
+    const roadSurface = { ...SURFACE(1), offroad: false };
     car.vp.susp.arbFront *= factor;
     car.vp.susp.arbRear *= factor;
-    car.run(1.5);
+    for (let i = 0; i < 90; i++) car.tick({ th: 0, br: 0, st: 0 }, roadSurface);
     car.vp.chassis.velocity.set(0, 0, 12);
     let roll = 0;
     for (let i = 0; i < 60; i++) {
-      car.tick({ th: 0, br: 0, st: 0.25 });
+      car.tick({ th: 0, br: 0, st: 0.25 }, roadSurface);
       roll = Math.max(roll, Math.abs(rollAngle(car.vp.chassis)));
     }
     return roll;

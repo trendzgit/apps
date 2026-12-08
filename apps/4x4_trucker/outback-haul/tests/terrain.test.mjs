@@ -86,4 +86,6 @@ test('road ribbons sit just above the physics surface, not 8.5 cm above it', asy
   }
   assert.ok(dry > 100);
   assert.ok(worst < 1e-3, `dry trail vertices are off the physics surface + 3 cm by up to ${(worst * 100).toFixed(2)} cm`);
+  const roundedRockBodies = physics.mapBodies.filter((body) => body.shapes.some((shape) => Number.isFinite(shape.radius)));
+  assert.ok(roundedRockBodies.length >= 25, `expected 3D river/ford rock bodies, found ${roundedRockBodies.length}`);
 });

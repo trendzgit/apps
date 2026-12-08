@@ -2,6 +2,10 @@ import { CANNON } from './physics.js';
 import { resolveColliders } from './colliders.js';
 import { deriveSuspension, tyreGripFactor } from './suspensionTuning.js';
 import { FIXED_STEP } from './physics.js';
+import {
+  DRIVE_TUNING, shouldUseDriftBrake, steeringRatioForSpeed,
+  steeringResponseForSpeed, wheelBrakeFraction,
+} from './driveTuning.js';
 
 const G = 9.81;
 
@@ -36,6 +40,8 @@ export class VehiclePhysics {
     this.baseGrip = 2.2;
     this.susp = null;
     this.preStepHook = null;
+    this.driftAssist = false;
+    this.offroad = false;
   }
 
   spawn(def, x, y, z, heading) {
@@ -48,7 +54,7 @@ export class VehiclePhysics {
     this.chassis = new CANNON.Body({
       mass: Math.round(def.length * def.width * 160),
       shape: new CANNON.Box(new CANNON.Vec3(def.width * 0.45, 0.3, def.length * 0.45)),
-      angularDamping: def.angularDamping ?? 0.38,
+      angularDamping: def.angularDamping ?? 0.3,
     });
     this.chassis.position.set(x, y, z);
     this.chassis.quaternion.setFromEuler(0, heading, 0);
@@ -67,11 +73,11 @@ export class VehiclePhysics {
           directionLocal: new CANNON.Vec3(0, -1, 0),
           axleLocal: new CANNON.Vec3(AXLE_SIGN, 0, 0),
           chassisConnectionPointLocal: new CANNON.Vec3((side * def.width) / 2, 0, end * def.length * def.wheelFactor),
-          // Longer, slightly more compliant travel lets each wheel follow creek rocks
-          // without transmitting every small impact directly into the chassis.
+          // Longer travel lets each wheel climb creek stones independently instead of
+          // lifting the whole chassis or treating the rock as a wall.
           suspensionStiffness: end > 0 ? susp.front.stiffness : susp.rear.stiffness,
-          suspensionRestLength: def.suspensionRestLength ?? 0.56,
-          maxSuspensionTravel: def.maxSuspensionTravel ?? 0.5,
+          suspensionRestLength: def.suspensionRestLength ?? 0.64,
+          maxSuspensionTravel: def.maxSuspensionTravel ?? 0.68,
           dampingRelaxation: end > 0 ? susp.front.rebound : susp.rear.rebound,
           dampingCompression: end > 0 ? susp.front.compression : susp.rear.compression,
           maxSuspensionForce: def.maxSuspensionForce ?? 1e5,
@@ -88,6 +94,7 @@ export class VehiclePhysics {
     this.steer = 0;
     this.flippedTime = 0;
     this.lowRange = false;
+    this.driftAssist = false;
   }
 
   /**
@@ -102,8 +109,9 @@ export class VehiclePhysics {
 
     // Anti-roll bars: a force pair between the two wheels of an axle that resists differences in compression.
     // Wheel index: 0 rear, 1 front, 2 rear, 3 front, paired left-right as [0,2] (rear) and [1,3] (front).
+    const antiRollScale = this.offroad ? DRIVE_TUNING.offroadAntiRollScale : 1;
     for (const [a, b, kappa] of [[0, 2, susp.arbRear], [1, 3, susp.arbFront]]) {
-      const f = chassis.mass * kappa * (compression(infos[a]) - compression(infos[b]));
+      const f = chassis.mass * kappa * antiRollScale * (compression(infos[a]) - compression(infos[b]));
       if (f === 0) continue;
       const up = chassis.vectorToWorldFrame(UP_AXIS);
       // The bar pushes the more-compressed (outer) wheel down and the other up, which opposes roll.
@@ -129,7 +137,9 @@ export class VehiclePhysics {
       const across = Math.abs(v.dot(wheelLat));
       // Floor the speed in the slip-angle maths so a stationary wheel does not read as fully sliding.
       const slipAngle = Math.atan2(across, Math.max(along, 1));
-      w.frictionSlip = this.baseGrip * tyreGripFactor(slipAngle);
+      const rearWheel = i === 0 || i === 2;
+      const driftGrip = this.driftAssist && rearWheel ? DRIVE_TUNING.driftRearGrip : 1;
+      w.frictionSlip = this.baseGrip * driftGrip * tyreGripFactor(slipAngle);
     }
   }
 
@@ -145,6 +155,7 @@ export class VehiclePhysics {
     c.angularVelocity.setZero();
     c.quaternion.setFromEuler(0, heading, 0);
     this.flippedTime = 0;
+    this.driftAssist = false;
   }
 
   /** Freeze the vehicle cleanly when the player gets out; physics resumes on re-entry. */
@@ -155,6 +166,7 @@ export class VehiclePhysics {
     this.chassis.force.setZero();
     this.chassis.torque.setZero();
     this.steer = 0;
+    this.driftAssist = false;
   }
 
   /**
@@ -197,23 +209,23 @@ export class VehiclePhysics {
       }
     }
 
-    // Progressive steering: full response while crawling, less angle as speed rises.
-    // This calms high-speed corrections without making low-speed rock placement sluggish.
-    const steerSpeed = Math.abs(forwardSpeed);
-    const steerT = Math.max(0, Math.min(1, (steerSpeed - 2) / 22));
-    const steerEase = steerT * steerT * (3 - 2 * steerT);
-    const steerRatio = 1 - 0.62 * steerEase;
-    const steerTarget = input.st * def.steering * steerRatio;
-    const steerResponse = 7.5 - 1.8 * steerEase;
+    // Preserve more steering angle than the previous high-speed clamp. This helps
+    // the vehicle rotate into a bend while keeping the response progressive.
+    const steerTarget = input.st * def.steering * steeringRatioForSpeed(forwardSpeed);
+    const steerResponse = steeringResponseForSpeed(forwardSpeed);
     this.steer += (steerTarget - this.steer) * Math.min(1, steerResponse * dt);
+
+    // A brake tap while turning acts on the rear axle more strongly. This deliberately
+    // unlocks a recoverable slide instead of braking all four tyres equally and pushing
+    // the vehicle straight through the corner.
+    this.driftAssist = shouldUseDriftBrake(input, forwardSpeed);
+    this.offroad = offroad;
+    this.baseGrip = (offroad ? 1.0 : 0.9) * grip * (this.lowRange ? 1.06 : 1);
 
     for (let i = 0; i < 4; i++) {
       // Every wheel remains driven; low range increases torque, not the top-speed target.
       vehicle.applyEngineForce((ENGINE_SIGN * engine) / 4, i);
-      vehicle.setBrake((brake / 4) * FIXED_STEP, i);
-      // Friction coefficient: about 1.0 on gravel and 0.9 on tarmac. The previous 2.2 to 2.45 gave 2.4 g of lateral
-      // grip, which is an arcade figure. Surface grip still scales it (mud is lower, grass and rock sit between).
-      this.baseGrip = (offroad ? 1.0 : 0.9) * grip * (this.lowRange ? 1.06 : 1); // tyres adjust this per substep in _preStep
+      vehicle.setBrake(brake * wheelBrakeFraction(i, this.driftAssist) * FIXED_STEP, i);
       if (i & 1) vehicle.setSteeringValue(STEER_SIGN * this.steer, i);
     }
 

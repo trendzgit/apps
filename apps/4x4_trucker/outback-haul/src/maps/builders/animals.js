@@ -1,4 +1,4 @@
-// Animal herds for Green Valley. Models are Kenney "Cube Pets" (CC0), loaded from the same pinned
+// Animal herds. Models are Kenney "Cube Pets" (CC0), loaded from the same pinned
 // asset repository as the rest of the scenery, with idle, walk and run clips.
 //
 // Animals are scenery: they have no physics body and do not block the car. Their behaviour (fleeing from the
@@ -17,6 +17,20 @@ const VALLEY_HALF = 380;          // herds are placed inside the valley
 const HERD_SPACING = 60;          // metres between herd centres
 const FADE = 0.25;                // seconds to cross-fade between animation clips
 const CLIP_FOR_STATE = { graze: 'eat', walk: 'walk', flee: 'run' };
+const animalLoader = createModelLoader(null);
+const animalModelCache = new Map();
+
+function loadAnimalModel(id) {
+  if (!animalModelCache.has(id)) {
+    const request = loadGltfWithFallback(animalLoader, [`${KENNEY_LIBRARY_BASE}packs/cube-pets/${SPECIES[id].file}`])
+      .catch((error) => {
+        animalModelCache.delete(id); // a transient CDN failure should not poison later retries
+        throw error;
+      });
+    animalModelCache.set(id, request);
+  }
+  return animalModelCache.get(id);
+}
 
 /**
  * @param {object} o
@@ -26,19 +40,24 @@ const CLIP_FOR_STATE = { graze: 'eat', walk: 'walk', flee: 'run' };
  * @param {boolean} [o.low]        fewer animals on low-quality devices
  * @returns {{ update(dt: number, env: object): void }}
  */
-export function createAnimalHerd({ group, heightAt, placeOk, low = false, seed = 2026 }) {
+export function createAnimalHerd({
+  group, heightAt, placeOk, low = false, seed = 2026,
+  speciesPlan = HERD_PLAN_NORMAL, lowSpeciesPlan = HERD_PLAN_LOW,
+  bounds = { minX: -VALLEY_HALF, maxX: VALLEY_HALF, minZ: -VALLEY_HALF, maxZ: VALLEY_HALF },
+  herdSpacing = HERD_SPACING,
+}) {
   const rnd = makeRng(seed);
-  const plan = low ? HERD_PLAN_LOW : HERD_PLAN_NORMAL;
+  const plan = low ? lowSpeciesPlan : speciesPlan;
   const animals = [];     // { behaviour, holder, mixer, actions, clip, species }
   const herdCentres = [];
 
   // Choose herd centres: inside the valley, on open ground, and well apart from each other.
   for (const [id, count] of plan) {
     for (let t = 0; t < 4000; t++) {
-      const x = (rnd() * 2 - 1) * VALLEY_HALF;
-      const z = (rnd() * 2 - 1) * VALLEY_HALF;
+      const x = bounds.minX + rnd() * (bounds.maxX - bounds.minX);
+      const z = bounds.minZ + rnd() * (bounds.maxZ - bounds.minZ);
       if (!placeOk(x, z)) continue;
-      if (herdCentres.some((c) => Math.hypot(c.x - x, c.z - z) < HERD_SPACING)) continue;
+      if (herdCentres.some((c) => Math.hypot(c.x - x, c.z - z) < herdSpacing)) continue;
       herdCentres.push({ x, z });
       for (let k = 0; k < count; k++) {
         const ax = x + (rnd() * 2 - 1) * 4, az = z + (rnd() * 2 - 1) * 4;
@@ -53,12 +72,10 @@ export function createAnimalHerd({ group, heightAt, placeOk, low = false, seed =
   if (!animals.length) return { update() {}, spots };
 
   // Load each species once; every animal of that species gets its own skinned copy.
-  const loader = createModelLoader(null);
   const species = [...new Set(animals.map((a) => a.id))];
   const models = new Map();
   Promise.all(species.map((id) =>
-    loadGltfWithFallback(loader, [`${KENNEY_LIBRARY_BASE}packs/cube-pets/${SPECIES[id].file}`])
-      .then((gltf) => models.set(id, gltf)),
+    loadAnimalModel(id).then((gltf) => models.set(id, gltf)),
   ))
     .then(() => {
       // If the map was unloaded while the models were loading, do not mount into a dead group.

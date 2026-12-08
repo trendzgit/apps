@@ -41,7 +41,7 @@ Performance checks: open `?bench=1` for the fixed Outback benchmark HUD (Dusty C
 URL options: `?map=city` (skip the menu; ids: `outback`, `city`, `farmland`), `?q=low` (no shadows/AA/mirror),
 `?traffic=N` (AI cars; `0` = none), `?peds=N` (pedestrians; `0` = none) - low quality uses ~60% of the defaults, `?debug` (exposes `window.__game` for the console, e.g. `__game.update(1/60)` to fast-forward physics).
 
-Controls: arrows / WASD drive, `R` back to start, `C` camera, `M` mute, `Esc` map menu, `E` get out / in / take a street car.
+Controls: arrows / WASD drive, `S` / Down brake or reverse, `R` back to start, `C` camera, `M` mute, `Esc` map menu, `E` get out / in / take a street car. On a bend, hold brake while steering to loosen the rear axle and initiate a controlled slide.
 On foot: WASD / arrows sprint (default), hold `Ctrl` (or the WALK button) to walk, drag to orbit the overhead camera.
 
 ## Project layout
@@ -55,6 +55,7 @@ src/
     atmosphere.js         sky dome, sun, fog, day/night clock
     physics.js            cannon-es world + terrain heightfield
     vehiclePhysics.js     driving model (engine, steering, grip, flips, collisions)
+    driveTuning.js        progressive steering + rear-biased brake-drift response
     colliders.js          spatial-hash of circle/box colliders
     audio.js  particles.js
   vehicles/
@@ -82,6 +83,7 @@ src/
     mapTypes.js           THE MAP CONTRACT (read this first)
     outback.js  city.js  farmland.js  _template.js
     builders/             shared helpers (terrain mesh, ground texture, instancing)
+      riverWildlife.js    procedural waterfowl for the Green Valley river
 ```
 
 ## Adding a map

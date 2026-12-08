@@ -57,4 +57,8 @@ test('animal herds are placed on open ground: off the road, out of the river, ou
   for (const s of spots) {
     assert.ok(rr.riverRidgeRouteClear(s.x, s.z, 8), `${s.id} at ${s.x.toFixed(0)}, ${s.z.toFixed(0)} is on or near the road or river`);
   }
+  assert.ok(Array.isArray(runtime.waterfowlSpots) && runtime.waterfowlSpots.length > 0, 'river wildlife did not spawn');
+  for (const s of runtime.waterfowlSpots) {
+    assert.ok(rr.riverRidgeWaterAt(s.x, s.z), `waterfowl at ${s.x.toFixed(1)}, ${s.z.toFixed(1)} spawned outside the water`);
+  }
 });

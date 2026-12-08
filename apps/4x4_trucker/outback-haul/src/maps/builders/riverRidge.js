@@ -41,6 +41,7 @@ export const TRAIL_POINTS = [
 const riverCenterX = (z) => -330
   + Math.sin((z - FORD_Z) * 0.018) * 17
   + Math.sin((z - FORD_Z) * 0.046) * 4.5;
+export const riverRidgeCenterX = riverCenterX;
 const fordDepthFactor = (z) => 0.42 + 0.58 * smoothstep(6, 21, Math.abs(z - FORD_Z));
 const riverDistance = (x, z) => Math.abs(x - riverCenterX(z));
 const riverCut = (x, z) => 0.78 * fordDepthFactor(z) * (1 - smoothstep(2.1, 13.2, riverDistance(x, z)));
@@ -381,8 +382,11 @@ function animateWaterSurface(geometry, flow) {
   geometry.computeVertexNormals();
 }
 
-function addRiverRocks(group, heightAt, low, colliders) {
+function addRiverRocks(group, heightAt, low, physics) {
   const rng = makeRng(934);
+  const bedHeightAt = physics?.surfaceHeight
+    ? (x, z) => physics.surfaceHeight(x, z)
+    : heightAt;
   const count = low ? 40 : 80;
   const mesh = new InstancedMesh(
     new DodecahedronGeometry(1, 0),
@@ -399,15 +403,25 @@ function addRiverRocks(group, heightAt, low, colliders) {
     const x = riverCenterX(z) + side * (inStream ? 1.2 + rng() * 2.7 : 7.2 + rng() * 3.8);
     const s = inStream ? 0.3 + rng() * 0.35 : 0.45 + rng() * 0.8;
     if (riverRidgeTrailDistance(x, z, 4) < 4) continue;
-    dummy.position.set(x, heightAt(x, z) + s * (inStream ? 0.1 : 0.27), z);
+    const bedY = bedHeightAt(x, z);
+    dummy.position.set(x, bedY + s * (inStream ? 0.1 : 0.27), z);
     dummy.rotation.set(rng() * 0.4, rng() * 6.28, rng() * 0.4);
     dummy.scale.set(s * 1.15, s * (inStream ? 0.45 : 0.7), s);
     dummy.updateMatrix();
     mesh.setMatrixAt(used, dummy.matrix);
     const tint = [0x6f7777, 0x879295, 0x9a9b91, 0x777e80][(rng() * 4) | 0];
     mesh.setColorAt(used, new Color(tint));
-    // Stream rocks sit where the car drives, so they are solid. Bank rocks are scenery only.
-    if (inStream) colliders?.addCircle(x, z, s * 0.9);
+    // Stream rocks are rounded 3D bodies, not top-down car blockers. The sphere
+    // sits partly into the riverbed and rises far enough for an individual tyre
+    // ray to meet its curved face and climb over it. Bank rocks stay decorative.
+    if (inStream) {
+      const radius = s * 0.45;
+      const body = new CANNON.Body({ mass: 0, shape: new CANNON.Sphere(radius) });
+      body.position.set(x, bedY + s * 0.1, z);
+      body.type = CANNON.Body.STATIC;
+      body.updateMassProperties();
+      physics?.addMapBody?.(body);
+    }
     used++;
   }
   mesh.count = used;
@@ -891,7 +905,7 @@ export function buildRiverRidge({ group, baseHeightAt, heightAt, low, physics, c
   flowOverlay.frustumCulled = false;
   group.add(flowOverlay);
 
-  addRiverRocks(group, heightAt, low, colliders);
+  addRiverRocks(group, heightAt, low, physics);
   addTrailBoulders(group, heightAt, colliders, low);
   addRiverbankDetails(group, heightAt, low);
   addRidgeOutcrops(group, heightAt, low);
