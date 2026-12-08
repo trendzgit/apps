@@ -198,7 +198,10 @@ export class CameraRig {
       if (visual.cockpit.userData.wheelRoot) visual.cockpit.userData.wheelRoot.visible = mode === 2;
     }
 
-    const wantFov = mode > 1 ? 70 : mode === 1 ? 62 : 60 + speedFrac * 12;
+    const portrait = camera.aspect < 0.75;
+    const wantFov = mode > 1
+      ? (portrait ? 84 : 70)
+      : mode === 1 ? 62 : 60 + speedFrac * 12;
     const fov = Math.min(mode > 1 ? 100 : 85, Math.max(wantFov, 114.6 * Math.atan(0.916 / camera.aspect)));
     if (Math.abs(camera.fov - fov) > 0.1) {
       camera.fov = fov;
@@ -209,6 +212,7 @@ export class CameraRig {
   /** Render the frame (and, every other frame in cockpit view, the rear mirror first). */
   render(state) {
     const { renderer, scene, camera } = this.stage;
+    if (this.stage.csm) this.stage.csm.updateFrustums();
     if (!this.onFoot && this.mode > 1 && this.mirrorTarget && (this.mirrorToggle ^= 1)) {
       const mc = this.mirrorCamera;
       mc.position.copy(camera.position);
@@ -221,14 +225,22 @@ export class CameraRig {
       renderer.shadowMap.autoUpdate = true;
       this.anchor.visible = true;
     }
-    // World pass excludes the interior, preventing terrain and props from drawing through the dash.
+    // Render world with post-processing, then overlay the cockpit without
+    // clearing the completed frame. This preserves the Phase 7 split-layer fix.
+    const previousAutoClear = renderer.autoClear;
     camera.layers.set(0);
-    renderer.render(scene, camera);
+    if (this.stage.composer) {
+      this.stage.composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
     if (!this.onFoot && this.mode > 1) {
+      renderer.autoClear = false;
       renderer.clearDepth();
       camera.layers.set(1);
       renderer.render(scene, camera);
       camera.layers.set(0);
     }
+    renderer.autoClear = previousAutoClear;
   }
 }
