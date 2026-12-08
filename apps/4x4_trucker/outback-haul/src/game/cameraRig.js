@@ -212,7 +212,6 @@ export class CameraRig {
   /** Render the frame (and, every other frame in cockpit view, the rear mirror first). */
   render(state) {
     const { renderer, scene, camera } = this.stage;
-    if (this.stage.csm) this.stage.csm.updateFrustums();
     if (!this.onFoot && this.mode > 1 && this.mirrorTarget && (this.mirrorToggle ^= 1)) {
       const mc = this.mirrorCamera;
       mc.position.copy(camera.position);
@@ -225,17 +224,15 @@ export class CameraRig {
       renderer.shadowMap.autoUpdate = true;
       this.anchor.visible = true;
     }
-    // Render world with post-processing, then overlay the cockpit without
-    // clearing the completed frame. This preserves the Phase 7 split-layer fix.
+    // Render the world first, then overlay the cockpit. WebGLRenderer auto-clears
+    // the colour buffer on every render() by default; without disabling it here,
+    // the cockpit pass erases the world and leaves only the sky/background visible.
     const previousAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.clear();
     camera.layers.set(0);
-    if (this.stage.composer) {
-      this.stage.composer.render();
-    } else {
-      renderer.render(scene, camera);
-    }
+    renderer.render(scene, camera);
     if (!this.onFoot && this.mode > 1) {
-      renderer.autoClear = false;
       renderer.clearDepth();
       camera.layers.set(1);
       renderer.render(scene, camera);

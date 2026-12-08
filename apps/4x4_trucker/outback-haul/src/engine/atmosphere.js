@@ -76,24 +76,11 @@ export class Atmosphere {
     u.sd.value.set(Math.cos(a) * 0.8, s, Math.cos(a) * 0.6).normalize();
     scene.fog.color.setRGB(...horizon, SRGBColorSpace);
 
+    sun.intensity = 1.2 * day;
     sun.color.setRGB(1, lerp(0.55, 0.94, day), lerp(0.3, 0.82, day), SRGBColorSpace);
-    sun.intensity = this.stage.csm ? 0 : 1.2 * day;
     hemi.intensity = 0.12 + 0.65 * day;
-    // Adapt exposure gently across the day/night cycle; avoid abrupt brightness jumps.
-    const targetExposure = 0.92 + 0.28 * day;
-    this.stage.renderer.toneMappingExposure += (targetExposure - this.stage.renderer.toneMappingExposure) * (1 - Math.exp(-1.8 * dt));
-    if (this.stage.csm) {
-      const csm = this.stage.csm;
-      csm.lightDirection.copy(u.sd.value).negate().normalize();
-      csm.lights.forEach((light) => {
-        light.color.copy(sun.color);
-        light.intensity = 1.15 * day;
-      });
-      csm.update();
-    }
     // Keep reflected sky light consistent with the existing day/night cycle.
     scene.environmentIntensity = (LOW_QUALITY ? 0.10 : 0.16) + (LOW_QUALITY ? 0.16 : 0.30) * day;
-    this.stage.updateEnvironment?.(dt, day);
     sun.position.set(focus.x, focus.y, focus.z).addScaledVector(u.sd.value, 120);
     sun.target.position.set(focus.x, focus.y, focus.z);
     this.dome.position.copy(camera.position);
