@@ -16,6 +16,15 @@ const smoothNoise = (t, phase) => 0.6 * (
 const HORIZON_BIAS = 7 * Math.PI / 180;
 
 const MODES = ['Chase camera', 'Bonnet camera', 'Cockpit camera: drag to look around', 'Dashboard camera'];
+const FOOT_CAMERA_STORAGE_KEY = 'outback-haul-foot-camera';
+
+function loadFootCameraMode() {
+  try {
+    return localStorage.getItem(FOOT_CAMERA_STORAGE_KEY) === 'overhead' ? 'overhead' : 'shoulder';
+  } catch {
+    return 'shoulder';
+  }
+}
 
 /**
  * Four cameras (chase / bonnet / cockpit / dash), drag-to-look, speed + impact shake,
@@ -32,6 +41,13 @@ export class CameraRig {
     this.onFoot = false;
     this.footYaw = 0;
     this.footPitch = 0;
+    // The shoulder view is the default; the player's last choice survives reloads.
+    this.footCameraMode = loadFootCameraMode();
+    this.footLookTarget = new Vector3();
+    this.footAimTarget = new Vector3();
+    this.footLookReady = false;
+    this.footCameraOrigin = new Vector3();
+    this.footDesired = new Vector3();
 
     // everything that belongs to the cockpit hangs off this anchor, which follows the car smoothly
     this.anchor = new Group();
@@ -95,9 +111,9 @@ export class CameraRig {
     }
     if (enabled && player) {
       this.footYaw = player.h;
-      // High, close follow angle: the camera sits above the player's head rather than
-      // several metres behind at normal third-person height.
       this.footPitch = 0.18;
+      this.footLookTarget.set(player.x, player.y + 1.1, player.z);
+      this.footLookReady = true;
     }
     document.body.classList.toggle('cp', !enabled && this.mode > 1);
     document.body.classList.toggle('on-foot', enabled);
@@ -105,28 +121,113 @@ export class CameraRig {
 
   get movementYaw() { return this.footYaw; }
 
-  updateOnFoot(dt, player, heightAt) {
+  updateOnFoot(dt, player, heightAt, colliders = null, cameraObstacles = []) {
     const { camera } = this.stage;
-    // Overhead third-person view: close enough to read the character, high enough to
-    // see pavements, doors and nearby traffic while moving around cars.
-    const followBack = 2.25;
-    const target = new Vector3(player.x, player.y + 1.15, player.z);
-    const desired = new Vector3(
-      player.x - Math.sin(this.footYaw) * followBack,
-      player.y + 6.7 + this.footPitch * 1.9,
-      player.z - Math.cos(this.footYaw) * followBack,
-    );
-    desired.y = Math.max(desired.y, heightAt(desired.x, desired.z) + 2.6);
-    camera.position.lerp(desired, 1 - Math.exp(-8 * dt));
-    const lookTarget = target.clone().add(new Vector3(
-      Math.sin(this.footYaw) * 0.45,
-      this.footPitch * 0.55,
-      Math.cos(this.footYaw) * 0.45,
-    ));
-    camera.lookAt(lookTarget);
+    const shoulder = this.footCameraMode === 'shoulder';
+    const yaw = this.footYaw;
+    const forwardX = Math.sin(yaw), forwardZ = Math.cos(yaw);
+    const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
+    const cameraOrigin = this.footCameraOrigin.set(player.x, player.y + 1.12, player.z);
+    const lookTarget = this.footAimTarget.copy(cameraOrigin);
+    const desired = this.footDesired;
+
+    if (shoulder) {
+      // GTA-style third person: behind and just to the character's right shoulder.
+      desired.set(
+        player.x - forwardX * 3.25 + rightX * 0.72,
+        player.y + 2.45,
+        player.z - forwardZ * 3.25 + rightZ * 0.72,
+      );
+      // Look slightly ahead while keeping the character's upper body in frame.
+      lookTarget.x += forwardX * 0.82;
+      lookTarget.y += (this.footPitch - 0.18) * 0.55;
+      lookTarget.z += forwardZ * 0.82;
+    } else {
+      // Original high follow camera remains available as the alternate on-foot view.
+      const followBack = 2.25;
+      desired.set(
+        player.x - forwardX * followBack,
+        player.y + 6.7 + this.footPitch * 1.9,
+        player.z - forwardZ * followBack,
+      );
+      desired.y = Math.max(desired.y, heightAt(desired.x, desired.z) + 2.6);
+      lookTarget.x += forwardX * 0.45;
+      lookTarget.y += this.footPitch * 0.55;
+      lookTarget.z += forwardZ * 0.45;
+    }
+
+    // Keep the camera boom out of the terrain and static scenery. Sampling the short
+    // boom against the heightfield and the existing spatial collider grid is cheaper
+    // than raycasting the full scene every frame, and also works with instanced trees.
+    if (shoulder) {
+      const dx = desired.x - cameraOrigin.x;
+      const dy = desired.y - cameraOrigin.y;
+      const dz = desired.z - cameraOrigin.z;
+      let safeT = 1;
+      const samples = 14;
+      const cameraRadius = 0.34;
+      for (let i = 1; i <= samples; i++) {
+        const t = i / samples;
+        const x = cameraOrigin.x + dx * t;
+        const y = cameraOrigin.y + dy * t;
+        const z = cameraOrigin.z + dz * t;
+
+        // A rising hillside between the player and camera is an occluder too.
+        if (y < heightAt(x, z) + 0.62) {
+          safeT = Math.max(0.12, t - 0.075);
+          break;
+        }
+
+        let blocked = false;
+        const nearby = colliders?.query?.(x, z) || [];
+        for (const c of nearby) {
+          if (c.t === 0) {
+            const r = c.r + cameraRadius;
+            const ox = x - c.x, oz = z - c.z;
+            if (ox * ox + oz * oz < r * r) { blocked = true; break; }
+          } else if (Math.abs(x - c.x) < c.hw + cameraRadius && Math.abs(z - c.z) < c.hd + cameraRadius) {
+            blocked = true;
+            break;
+          }
+        }
+        if (!blocked) {
+          for (const c of cameraObstacles || []) {
+            const r = (c.r || 0.6) + cameraRadius;
+            const ox = x - c.x, oz = z - c.z;
+            if (ox * ox + oz * oz < r * r) { blocked = true; break; }
+          }
+        }
+        if (blocked) {
+          safeT = Math.max(0.12, t - 0.075);
+          break;
+        }
+      }
+      if (safeT < 1) desired.lerp(cameraOrigin, 1 - safeT);
+    } else {
+      desired.y = Math.max(desired.y, heightAt(desired.x, desired.z) + 2.6);
+    }
+
+    if (!this.footLookReady) {
+      this.footLookTarget.copy(lookTarget);
+      this.footLookReady = true;
+    }
+    const blocked = shoulder && desired.distanceTo(this.footCameraOrigin) < 2.9;
+    const positionDamping = 1 - Math.exp(-(blocked ? 22 : 8.5) * dt);
+    const lookDamping = 1 - Math.exp(-10 * dt);
+    camera.position.lerp(desired, positionDamping);
+    this.footLookTarget.lerp(lookTarget, lookDamping);
+    camera.lookAt(this.footLookTarget);
     this.anchor.visible = false;
-    const fov = Math.min(72, Math.max(54, 114.6 * Math.atan(0.916 / camera.aspect)));
+
+    const baseFov = shoulder ? 68 : 60;
+    const fov = Math.min(78, Math.max(baseFov, 114.6 * Math.atan(0.916 / camera.aspect)));
     if (Math.abs(camera.fov - fov) > 0.1) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  }
+
+  toggleFootCamera() {
+    this.footCameraMode = this.footCameraMode === 'shoulder' ? 'overhead' : 'shoulder';
+    try { localStorage.setItem(FOOT_CAMERA_STORAGE_KEY, this.footCameraMode); } catch { /* storage may be unavailable */ }
+    return this.footCameraMode === 'shoulder' ? 'Third-person shoulder camera' : 'High follow camera';
   }
 
   cycle() {

@@ -18,7 +18,7 @@ The entry page uses an import map to load Three.js r187 and cannon-es from jsDel
 - Press **E** beside your parked player vehicle to get back in.
 - Press **E** beside a street vehicle to take it. The driver and any passengers exit through animated doors; the traffic vehicle is removed from traffic and becomes player-controlled.
 - Previously used player vehicles remain parked in the world and can be re-entered.
-- On foot, the camera follows from high above and just behind the character; drag on the scene to orbit it.
+- On foot, press **C** to toggle between the close over-the-shoulder camera and the original high follow camera; the last choice is remembered. Drag on the scene to look around.
 - Vehicle doors swing open and close during entry and exit. On a street-car takeover, the occupants leave through their seat doors and run away.
 
 ## Available player vehicles

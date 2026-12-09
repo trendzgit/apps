@@ -1,8 +1,8 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, ConeGeometry,
-  DodecahedronGeometry, DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh,
+  CylinderGeometry, DodecahedronGeometry, DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh,
   MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PlaneGeometry,
-  RepeatWrapping, Sprite, SpriteMaterial, Vector3,
+  RepeatWrapping, RingGeometry, SphereGeometry, Sprite, SpriteMaterial, Vector3,
 } from 'three';
 import { clamp, smoothstep, makeRng } from '../../util/math.js';
 import { CANNON } from '../../engine/physics.js';
@@ -10,14 +10,15 @@ import { CANNON } from '../../engine/physics.js';
 export const RIVER_RIDGE_ROUTE = {
   id: 'river-ridge',
   name: 'River & Ridge',
-  tagline: 'Cross the shallow ford, climb the winding hillside trail, then switch back down the far side.',
+  tagline: 'Cross the long shallow ford, follow the rocky stream and climb the tree-lined ridge trail.',
   spawn: { x: -440, z: -350, h: Math.PI / 2, name: 'River & Ridge Trailhead' },
 };
 
 // River layout constants are exported so the map's terrain colour and surface code use the same values.
 export const FORD_Z = -350;
-export const RIVER_Z_MIN = -455;
-export const RIVER_Z_MAX = -245;
+// The longer channel gives the ford a more natural stream/pond environment around the route.
+export const RIVER_Z_MIN = -508;
+export const RIVER_Z_MAX = -192;
 export const RIVER_HALF_WIDTH = 6.8;
 export const TRAIL_POINTS = [
   // Straight, readable approach through the shallow ford.
@@ -31,10 +32,13 @@ export const TRAIL_POINTS = [
   [-302, -325], [-310, -335], [-312, -347], [-309, -360], [-300, -372], [-286, -382], [-270, -388],
   [-250, -390], [-230, -390], [-210, -390], [-190, -390], [-178, -386],
   // Far-side switchbacks: the road drops down the east flank of the ridge in three hairpins.
-  // Checked for grade (max 21%, below the hillside), clearance from the rest of the road (16 m+),
-  // and the river and farmyards (none crossed).
+  // The wider route remains clear of farmyards and keeps generous spacing between road sections.
   [-164, -390], [-150, -390], [-138, -388], [-130, -378], [-130, -368], [-146, -366], [-160, -364],
   [-168, -356], [-160, -346], [-140, -344], [-120, -342], [-112, -334], [-124, -322], [-144, -322],
+  // Longer outer ridge traverse. It sweeps around the northern shoulder and back across
+  // the rolling hillside instead of stacking more tight hairpins on the existing route.
+  [-164, -318], [-188, -306], [-214, -286], [-232, -258], [-238, -224], [-226, -188],
+  [-202, -160], [-168, -144], [-128, -138], [-88, -146], [-54, -168], [-32, -200], [-24, -236],
 ];
 
 // Meandering centreline; the two sine waves make a broad bend and a smaller counter-bend.
@@ -63,14 +67,15 @@ const ridgeLift = (x, z) => {
   else if (distance > 7) softened = (distance - 7) * smoothstep(7, 15, distance);
   const hillX = cx + Math.sign(offset) * softened;
   // A more defined ridge gives the switchbacks a real climb, rather than a nearly flat loop.
-  const dx = (hillX + 215) / 180;
-  const dz = (z + 350) / 150;
+  // A broader, slightly lower dome keeps the climb scenic but less abrupt.
+  const dx = (hillX + 215) / 210;
+  const dz = (z + 350) / 185;
   const r2 = dx * dx + dz * dz;
-  return 24 * Math.pow(Math.max(0, 1 - r2), 1.45);
+  return 21 * Math.pow(Math.max(0, 1 - r2), 1.45);
 };
 
 const curve = new CatmullRomCurve3(TRAIL_POINTS.map(([x, z]) => new Vector3(x, 0, z)), false, 'centripetal');
-const trailSamples = curve.getPoints(220);
+const trailSamples = curve.getPoints(360);
 function segmentDistance(x, z, a, b) {
   const dx = b.x - a.x, dz = b.z - a.z;
   const len2 = dx * dx + dz * dz;
@@ -629,6 +634,264 @@ function addRidgeOutcrops(group, heightAt, low) {
   group.add(mesh);
 }
 
+function addTrailCanopy(group, heightAt, low, cameraObstacles) {
+  // A short tree tunnel on the ridge: trunks stay outside the shoulder while crowns
+  // overlap above the drivable corridor. Instancing keeps the draw-call cost constant.
+  const pairs = low ? 6 : 13;
+  const capacity = pairs * 2;
+  const rng = makeRng(9057);
+  const trunk = new InstancedMesh(
+    new CylinderGeometry(0.32, 0.46, 6.6, 7),
+    new MeshStandardMaterial({ color: 0x72513a, roughness: 1 }),
+    capacity,
+  );
+  const crown = new InstancedMesh(
+    new IcosahedronGeometry(4.5, 1),
+    new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }),
+    capacity,
+  );
+  const crown2 = new InstancedMesh(
+    new IcosahedronGeometry(2.8, 1),
+    new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }),
+    capacity,
+  );
+  const dummy = new Object3D();
+  const greens = [0x315b34, 0x416d3d, 0x527b43, 0x385f38, 0x617d48];
+  let used = 0;
+
+  for (let i = 0; i < pairs; i++) {
+    const t = 0.315 + (pairs <= 1 ? 0 : i / (pairs - 1)) * 0.15;
+    const p = curve.getPointAt(t);
+    const tangent = curve.getTangentAt(t).normalize();
+    for (const side of [-1, 1]) {
+      const offset = 6.8 + rng() * 0.65;
+      const stagger = (rng() - 0.5) * 1.4;
+      const x = p.x + tangent.z * offset * side + tangent.x * stagger;
+      const z = p.z - tangent.x * offset * side + tangent.z * stagger;
+      if (riverRidgeTrailDistance(x, z, 5.8) < 5.8 || riverRidgeWaterAt(x, z)) continue;
+
+      const groundY = heightAt(x, z);
+      const scale = 0.9 + rng() * 0.2;
+      dummy.position.set(x, groundY + 3.3 * scale, z);
+      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      dummy.scale.set(scale, scale, scale);
+      dummy.updateMatrix();
+      trunk.setMatrixAt(used, dummy.matrix);
+
+      const tint = new Color(greens[(rng() * greens.length) | 0]);
+      crown.setColorAt(used, tint);
+      crown2.setColorAt(used, tint.clone().multiplyScalar(0.88));
+      dummy.position.set(x, groundY + 7.5 * scale, z);
+      dummy.rotation.set((rng() - 0.5) * 0.12, rng() * Math.PI * 2, (rng() - 0.5) * 0.12);
+      dummy.scale.set(1.18 * scale, 0.82 * scale, 1.08 * scale);
+      dummy.updateMatrix();
+      crown.setMatrixAt(used, dummy.matrix);
+
+      // A second, smaller foliage cluster fills gaps and creates broken/dappled shade.
+      const inwardX = x - tangent.z * side * 1.6;
+      const inwardZ = z + tangent.x * side * 1.6;
+      dummy.position.set(inwardX, groundY + 8.2 * scale, inwardZ);
+      dummy.rotation.set((rng() - 0.5) * 0.18, rng() * Math.PI * 2, (rng() - 0.5) * 0.18);
+      dummy.scale.set(1.2 * scale, 0.95 * scale, 1.1 * scale);
+      dummy.updateMatrix();
+      crown2.setMatrixAt(used, dummy.matrix);
+
+      // Camera-only blockers keep the shoulder camera outside the new instanced trunks
+      // without adding these visual trees to the vehicle collision/test scatter grid.
+      cameraObstacles.push({ x, z, r: 0.58 });
+      used++;
+    }
+  }
+
+  for (const mesh of [trunk, crown, crown2]) {
+    mesh.count = used;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    mesh.castShadow = !low;
+    mesh.receiveShadow = !low;
+    group.add(mesh);
+  }
+}
+
+function makeFishTailGeometry() {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array([
+    0, 0, 0,
+    -0.23, 0, -0.32,
+    0.23, 0, -0.32,
+  ]), 3));
+  geometry.setIndex([0, 1, 2]);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function addRiverFish(group, waterHeightAt, centerXAt, low) {
+  const midZ = (RIVER_Z_MIN + RIVER_Z_MAX) * 0.5;
+  const halfLength = (RIVER_Z_MAX - RIVER_Z_MIN) * 0.42;
+  const bodyGeometry = new SphereGeometry(1, 12, 8);
+  const tailGeometry = makeFishTailGeometry();
+  const patchGeometry = new SphereGeometry(1, 9, 6);
+  const tailShape = (material, count) => {
+    const mesh = new InstancedMesh(tailGeometry, material, count);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 1;
+    group.add(mesh);
+    return mesh;
+  };
+  const bodyShape = (material, count) => {
+    const mesh = new InstancedMesh(bodyGeometry, material, count);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 1;
+    group.add(mesh);
+    return mesh;
+  };
+  const fishSpecs = [
+    { name: 'koi', count: low ? 3 : 6, body: 0xf1e6d0, tail: 0xe8d3b4, size: 1, depth: 0.24, speed: 0.00165 },
+    { name: 'silver', count: low ? 2 : 3, body: 0x9eafb0, tail: 0x82999d, size: 0.76, depth: 0.34, speed: 0.00225 },
+    { name: 'bluegill', count: low ? 2 : 3, body: 0x66848a, tail: 0xc18b4c, size: 0.7, depth: 0.2, speed: 0.00265 },
+  ];
+  const schools = [];
+
+  const makeLoop = (lane) => {
+    const points = [];
+    for (let i = 0; i < 12; i++) {
+      const angle = i / 12 * Math.PI * 2;
+      const z = midZ + Math.cos(angle) * halfLength;
+      const offset = lane + Math.sin(angle) * 1.45;
+      points.push(new Vector3(centerXAt(z) + offset, 0, z));
+    }
+    return new CatmullRomCurve3(points, true, 'centripetal');
+  };
+
+  for (let s = 0; s < fishSpecs.length; s++) {
+    const spec = fishSpecs[s];
+    const body = bodyShape(new MeshStandardMaterial({
+      color: spec.body, roughness: 0.62, metalness: 0.02,
+      transparent: true, opacity: 0.9, depthWrite: false,
+    }), spec.count);
+    const tail = tailShape(new MeshStandardMaterial({
+      color: spec.tail, roughness: 0.72,
+      transparent: true, opacity: 0.88, depthWrite: false, side: DoubleSide,
+    }), spec.count);
+    const fish = [];
+    for (let i = 0; i < spec.count; i++) {
+      const lane = ((i + s) % 3 - 1) * 1.45;
+      fish.push({
+        path: makeLoop(lane),
+        phase: (i / Math.max(1, spec.count) + s * 0.19) % 1,
+        depth: spec.depth + (i % 3) * 0.045,
+        speed: spec.speed * (0.86 + (i % 4) * 0.1),
+        size: spec.size * (0.9 + (i % 3) * 0.1),
+        index: i,
+      });
+    }
+    const school = { spec, fish, body, tail, orange: null, black: null };
+
+    if (spec.name === 'koi') {
+      school.orange = new InstancedMesh(patchGeometry, new MeshStandardMaterial({
+        color: 0xe97832, roughness: 0.68, transparent: true, opacity: 0.94, depthWrite: false,
+      }), spec.count);
+      school.black = new InstancedMesh(patchGeometry, new MeshStandardMaterial({
+        color: 0x303330, roughness: 0.75, transparent: true, opacity: 0.92, depthWrite: false,
+      }), spec.count);
+      for (const mesh of [school.orange, school.black]) {
+        mesh.frustumCulled = false;
+        mesh.renderOrder = 1;
+        group.add(mesh);
+      }
+    }
+    schools.push(school);
+  }
+
+  const rippleCount = low ? 3 : 5;
+  const ripples = new InstancedMesh(
+    new RingGeometry(0.16, 0.23, 16),
+    new MeshBasicMaterial({ color: 0xd7f1e9, transparent: true, opacity: 0.24, depthWrite: false, side: DoubleSide }),
+    rippleCount,
+  );
+  ripples.renderOrder = 4;
+  ripples.frustumCulled = false;
+  group.add(ripples);
+
+  const bodyDummy = new Object3D();
+  const tailDummy = new Object3D();
+  const patchDummy = new Object3D();
+  const rippleDummy = new Object3D();
+  let clock = 0;
+  return {
+    update(dt) {
+      clock += dt;
+      const activeFish = [];
+      for (const school of schools) {
+        const { spec, fish, body, tail } = school;
+        for (let i = 0; i < fish.length; i++) {
+          const f = fish[i];
+          const u = (f.phase + clock * f.speed) % 1;
+          const p = f.path.getPointAt(u);
+          const tangent = f.path.getTangentAt(u).normalize();
+          const yaw = Math.atan2(tangent.x, tangent.z);
+          const bob = Math.sin(clock * 2.8 + f.phase * Math.PI * 2) * 0.018;
+          const y = waterHeightAt(p.x, p.z) - f.depth + bob;
+          const bodyLength = 0.48 * f.size;
+
+          bodyDummy.position.set(p.x, y, p.z);
+          bodyDummy.rotation.set(0, yaw, 0);
+          bodyDummy.scale.set(0.22 * f.size, 0.15 * f.size, bodyLength);
+          bodyDummy.updateMatrix();
+          body.setMatrixAt(i, bodyDummy.matrix);
+
+          const wag = Math.sin(clock * 10.5 + f.phase * Math.PI * 2) * 0.34;
+          tailDummy.position.set(p.x - tangent.x * bodyLength * 0.82, y, p.z - tangent.z * bodyLength * 0.82);
+          tailDummy.rotation.set(0, yaw + wag, 0);
+          tailDummy.scale.set(f.size, f.size, f.size);
+          tailDummy.updateMatrix();
+          tail.setMatrixAt(i, tailDummy.matrix);
+
+          if (spec.name === 'koi') {
+            patchDummy.position.set(p.x + tangent.x * 0.12, y + 0.105 * f.size, p.z + tangent.z * 0.12);
+            patchDummy.rotation.set(0, yaw, 0);
+            patchDummy.scale.set(0.12 * f.size, 0.052 * f.size, 0.17 * f.size);
+            patchDummy.updateMatrix();
+            school.orange.setMatrixAt(i, patchDummy.matrix);
+            if (i % 2 === 0) {
+              patchDummy.position.set(p.x - tangent.x * 0.14, y + 0.107 * f.size, p.z - tangent.z * 0.14);
+              patchDummy.scale.set(0.075 * f.size, 0.04 * f.size, 0.11 * f.size);
+              patchDummy.updateMatrix();
+              school.black.setMatrixAt(i, patchDummy.matrix);
+            } else {
+              patchDummy.position.set(p.x, y - 10, p.z);
+              patchDummy.scale.set(0.001, 0.001, 0.001);
+              patchDummy.updateMatrix();
+              school.black.setMatrixAt(i, patchDummy.matrix);
+            }
+          }
+          if ((i + school.spec.name.length) % 2 === 0) activeFish.push({ p, f, phase: f.phase });
+        }
+        body.instanceMatrix.needsUpdate = true;
+        tail.instanceMatrix.needsUpdate = true;
+        if (school.orange) {
+          school.orange.instanceMatrix.needsUpdate = true;
+          school.black.instanceMatrix.needsUpdate = true;
+        }
+      }
+
+      for (let i = 0; i < rippleCount; i++) {
+        const source = activeFish[i % Math.max(1, activeFish.length)];
+        if (!source) continue;
+        const surfaceY = waterHeightAt(source.p.x, source.p.z) + 0.035;
+        const pulse = 0.75 + 0.3 * Math.sin(clock * 2.1 + source.phase * 7);
+        rippleDummy.position.set(source.p.x, surfaceY, source.p.z);
+        rippleDummy.rotation.set(-Math.PI / 2, 0, 0);
+        rippleDummy.scale.set(pulse, pulse, pulse);
+        rippleDummy.updateMatrix();
+        ripples.setMatrixAt(i, rippleDummy.matrix);
+      }
+      ripples.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
 function addFordRockObstacles(group, baseHeightAt, physics) {
   // These are deliberately spaced in a staggered pattern: each front wheel encounters
   // a small obstacle, but there is still a clear line through the ford at walking speed.
@@ -910,6 +1173,12 @@ export function buildRiverRidge({ group, baseHeightAt, heightAt, low, physics, c
   addRiverbankDetails(group, heightAt, low);
   addRidgeOutcrops(group, heightAt, low);
   addFordRockObstacles(group, baseHeightAt, physics);
+
+  // The additional canopy trees are camera occluders only; leaving the vehicle collider
+  // grid untouched preserves the established route-clearance and driving behaviour.
+  const cameraObstacles = group.userData.cameraObstacles || (group.userData.cameraObstacles = []);
+  addTrailCanopy(group, heightAt, low, cameraObstacles);
+  const fish = addRiverFish(group, (x, z) => riverRidgeWaterHeight(baseHeightAt, x, z), riverCenterX, low);
   const splashes = createSplashPool(group, low);
   let flow = 0;
   return {
@@ -918,6 +1187,7 @@ export function buildRiverRidge({ group, baseHeightAt, heightAt, low, physics, c
       flow = (flow - dt * 0.18 + 1) % 1;
       flowTexture.offset.y = flow;
       animateWaterSurface(waterGeometry, flow);
+      fish.update(dt, env);
       splashes?.update(dt, env, riverRidgeWaterAt, (x, z) => riverRidgeWaterHeight(baseHeightAt, x, z));
     },
   };

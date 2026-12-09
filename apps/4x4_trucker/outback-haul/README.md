@@ -41,8 +41,8 @@ Performance checks: open `?bench=1` for the fixed Outback benchmark HUD (Dusty C
 URL options: `?map=city` (skip the menu; ids: `outback`, `city`, `farmland`), `?q=low` (no shadows/AA/mirror),
 `?traffic=N` (AI cars; `0` = none), `?peds=N` (pedestrians; `0` = none) - low quality uses ~60% of the defaults, `?debug` (exposes `window.__game` for the console, e.g. `__game.update(1/60)` to fast-forward physics).
 
-Controls: arrows / WASD drive, `S` / Down brake or reverse, `R` back to start, `C` camera, `M` mute, `Esc` map menu, `E` get out / in / take a street car. On a bend, hold brake while steering to loosen the rear axle and initiate a controlled slide.
-On foot: WASD / arrows sprint (default), hold `Ctrl` (or the WALK button) to walk, drag to orbit the overhead camera.
+Controls: arrows / WASD drive, `S` / Down brake or reverse, `R` back to start, `C` camera (on foot: shoulder / high follow toggle; preference remembered), `M` mute, `Esc` map menu, `E` get out / in / take a street car. On a bend, hold brake while steering to loosen the rear axle and initiate a controlled slide.
+On foot: WASD / arrows sprint (default), hold `Ctrl` (or the WALK button) to walk, drag to look around, and press `C` to switch between shoulder and high-follow cameras.
 
 ## Project layout
 

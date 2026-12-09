@@ -7,7 +7,7 @@ installDomStub();
 const rr = await import('../src/maps/builders/riverRidge.js');
 
 // Reference implementation: the original full scan over every trail segment.
-const samples = new CatmullRomCurve3(rr.TRAIL_POINTS.map(([x, z]) => new Vector3(x, 0, z)), false, 'centripetal').getPoints(220);
+const samples = new CatmullRomCurve3(rr.TRAIL_POINTS.map(([x, z]) => new Vector3(x, 0, z)), false, 'centripetal').getPoints(360);
 function bruteDistance(x, z) {
   let best = Infinity;
   for (let i = 1; i < samples.length; i++) {

@@ -463,7 +463,7 @@ export function createGame() {
       gameMode = 'exiting';
       cameraRig.setOnFoot(true, character.state, visual);
       hud.setMode('foot');
-      hud.toast('Sprint is automatic. Hold Ctrl (or WALK on mobile) to slow down. Press E beside a street car to take it.');
+      hud.toast('Sprint is automatic. Hold Ctrl (or WALK on mobile) to slow down. Press C to switch shoulder / high camera, or E beside a street car to take it.');
       return;
     }
 
@@ -552,7 +552,10 @@ export function createGame() {
     toggleJob() { if (map) jobs.toggle(activePlayer()); },
     goHome,
     cycleCamera() {
-      if (gameMode !== 'vehicle') return hud.toast('On-foot camera: drag to look around');
+      if (gameMode !== 'vehicle') {
+        if (cameraRig.onFoot) return hud.toast(cameraRig.toggleFootCamera());
+        return hud.toast('Camera toggle is available while on foot or driving');
+      }
       hud.toast(cameraRig.cycle());
     },
     toggleMute() { $('mu').textContent = audio.toggleMute() ? '🔇' : '🔊'; },
@@ -627,7 +630,7 @@ export function createGame() {
         }
       }
       player = character.state;
-      cameraRig.updateOnFoot(dt, player, map.heightAt);
+      cameraRig.updateOnFoot(dt, player, map.heightAt, colliders, mapGroup?.userData.cameraObstacles);
     }
 
     updateStreetDrivers(dt);
