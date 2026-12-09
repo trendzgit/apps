@@ -58,6 +58,22 @@ export class Minimap {
     ctx.translate(-toImg(state.x), -toImg(state.z));
     ctx.drawImage(this.base, 0, 0);
 
+    // Roads: the baked terrain colours make them hard to pick out, so trace them in a light line with a dark edge.
+    const routes = map.laneGuide?.routes;
+    if (routes) {
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      for (const [width, colour] of [[7.5 / k, '#2a1a0c'], [4.2 / k, '#f6e7b8']]) {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = colour;
+        for (const { pts } of routes) {
+          ctx.beginPath();
+          pts.forEach((p, i) => (i ? ctx.lineTo(toImg(p.x), toImg(p.z)) : ctx.moveTo(toImg(p.x), toImg(p.z))));
+          ctx.stroke();
+        }
+      }
+    }
+
     ctx.lineWidth = 1.5 / k;
     ctx.strokeStyle = '#2a1a0c';
     ctx.fillStyle = '#fff';

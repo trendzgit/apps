@@ -19,6 +19,10 @@ gloves are smaller and sit just under 9 and 3 o'clock, so only a hint shows at t
 the real camera and counts pixels, so `tests/cockpit-view.test.mjs` can fail the build if the dash creeps back up.
 Tune with the constants at the top of `cockpit.js` and read the number from `node --test tests/cockpit-view.test.mjs`.
 
+The A-pillars lean outward as they rise, so the windscreen opens wide instead of reading as a tall slot. In cockpit
+view the round minimap stays visible top-left (156 px, click to enlarge) and now draws roads as bright outlined lines
+(`game/minimap.js`), which also helps in chase view.
+
 The cluster also shows cruise control: a green marker on the speedometer at the set speed, "CRUISE nn", and a lane
 icon (green = steering, amber = needs you, grey = standby).
 
@@ -55,6 +59,13 @@ straight through), speed-limit signs, a night-time "highway hypnosis" camera wit
   a bushy mallee) and per-instance tints add variety (`placement.tint` in `libraryAssets.js`).
 - Green Valley: up to 170 more trees along the gravel lanes (537 total), clear of the river trail.
 - City: unchanged.
+
+## Travelling between maps
+
+The 🗺 button (top right) or **Esc** opens the map menu. Driving a car off a linked edge also travels
+(`maps/edges.js`): Outback west -> Green Valley; Green Valley east -> Outback and north -> City; City south ->
+Green Valley. Outback and City are not directly linked; go through Green Valley. On foot the edge is a wall.
+The player's character is a single default look (no character selection exists yet).
 
 ## 4. Character
 

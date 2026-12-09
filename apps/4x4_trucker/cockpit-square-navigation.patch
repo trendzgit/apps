@@ -1,0 +1,208 @@
+diff --git a/outback-haul/src/game/game.js b/outback-haul/src/game/game.js
+index 18a4737..36bcc9e 100644
+--- a/outback-haul/src/game/game.js
++++ b/outback-haul/src/game/game.js
+@@ -142,7 +142,7 @@ export function createGame() {
+     visual.lamp = lamp;
+ 
+     tryLoadGlb(def, visual, stage.renderer);
+-    visual.cockpit = createCockpit(def, $('mm'), cameraRig.mirrorTexture);
++    visual.cockpit = createCockpit(def, minimap.navCanvas, cameraRig.mirrorTexture);
+     cameraRig.setCockpit(null, visual.cockpit);
+     hud.setVehicle(def.name);
+     vehiclePhysics.spawn(def, state.x, map.heightAt(state.x, state.z) + 1.4, state.z, state.h);
+@@ -177,7 +177,7 @@ export function createGame() {
+     nextVisual.group.add(lamp, lamp.target);
+     nextVisual.lamp = lamp;
+     if (loadModel && (def.model || def.modelUrl)) tryLoadGlb(def, nextVisual, stage.renderer);
+-    nextVisual.cockpit = createCockpit(def, $('mm'), cameraRig.mirrorTexture);
++    nextVisual.cockpit = createCockpit(def, minimap.navCanvas, cameraRig.mirrorTexture);
+     cameraRig.setCockpit(null, nextVisual.cockpit);
+     return nextVisual;
+   }
+@@ -209,7 +209,7 @@ export function createGame() {
+     visual = parked.visual;
+     activeVehicleDef = parked.def;
+     Object.assign(state, parked.state);
+-    visual.cockpit = createCockpit(activeVehicleDef, $('mm'), cameraRig.mirrorTexture);
++    visual.cockpit = createCockpit(activeVehicleDef, minimap.navCanvas, cameraRig.mirrorTexture);
+     cameraRig.setCockpit(null, visual.cockpit);
+     vehiclePhysics.spawn(activeVehicleDef, state.x, map.heightAt(state.x, state.z) + 1.4, state.z, state.h);
+     hud.setVehicle(activeVehicleDef.name);
+diff --git a/outback-haul/src/game/minimap.js b/outback-haul/src/game/minimap.js
+index 8e65340..9bec480 100644
+--- a/outback-haul/src/game/minimap.js
++++ b/outback-haul/src/game/minimap.js
+@@ -2,6 +2,7 @@ import { $ } from '../util/dom.js';
+ 
+ const IMG = 256; // resolution of the cached map image (px)
+ const VIEW = 256; // HUD canvas size
++const NAV = 384; // higher-resolution square canvas used by the in-car navigation display
+ 
+ /** Render a map's top-down overview into `canvas` (also used for the map-select thumbnails). */
+ export function renderMapImage(map, canvas, px = IMG) {
+@@ -22,11 +23,14 @@ export function renderMapImage(map, canvas, px = IMG) {
+   return canvas;
+ }
+ 
+-/** Circular rotating minimap in the HUD; tap to enlarge. Also feeds the in-car nav screen. */
++/** Circular HUD map plus a separate square, higher-resolution feed for the in-car navigation screen. */
+ export class Minimap {
+   constructor() {
+     this.canvas = $('mm');
+     this.ctx = this.canvas.getContext('2d');
++    this.navCanvas = document.createElement('canvas');
++    this.navCanvas.width = this.navCanvas.height = NAV;
++    this.navCtx = this.navCanvas.getContext('2d');
+     this.base = document.createElement('canvas');
+     this.big = false;
+     this.map = null;
+@@ -42,18 +46,37 @@ export class Minimap {
+   }
+ 
+   draw(state, job) {
+-    const map = this.map, S = map.size, ctx = this.ctx;
+-    const range = this.big ? 520 : 230; // metres from centre to edge of the circle
+-    const k = VIEW / 2 / range / (IMG / S); // image px -> canvas px
++    if (!this.map) return;
++    this.drawCanvas(this.ctx, state, job, {
++      size: VIEW,
++      range: this.big ? 520 : 230,
++      circular: true,
++    });
++    // The dashboard gets its own square canvas: no circular clipping or stretched HUD texture.
++    this.drawCanvas(this.navCtx, state, job, {
++      size: NAV,
++      range: 270,
++      circular: false,
++    });
++  }
++
++  drawCanvas(ctx, state, job, { size, range, circular }) {
++    const map = this.map, S = map.size;
++    const k = size / 2 / range / (IMG / S); // image px -> canvas px
+     const toImg = (v) => ((S / 2 - v) * IMG) / S;
++    const scale = size / VIEW;
+ 
+-    ctx.clearRect(0, 0, VIEW, VIEW);
++    ctx.clearRect(0, 0, size, size);
++    ctx.fillStyle = '#17211e';
++    ctx.fillRect(0, 0, size, size);
+     ctx.save();
+     ctx.beginPath();
+-    ctx.arc(VIEW / 2, VIEW / 2, VIEW / 2 - 2, 0, 7);
++    if (circular) ctx.arc(size / 2, size / 2, size / 2 - 2, 0, 7);
++    else ctx.rect(0, 0, size, size);
+     ctx.clip();
+-    ctx.translate(VIEW / 2, VIEW / 2);
+-    ctx.rotate(this.big ? 0 : state.h);
++    ctx.translate(size / 2, size / 2);
++    // Heading-up while driving; the expanded HUD map keeps its original north-up behaviour.
++    ctx.rotate(circular && this.big ? 0 : state.h);
+     ctx.scale(k, k);
+     ctx.translate(-toImg(state.x), -toImg(state.z));
+     ctx.drawImage(this.base, 0, 0);
+@@ -93,10 +116,11 @@ export class Minimap {
+     }
+     ctx.restore();
+ 
+-    // player arrow
++    // Player arrow stays upright in the driving map; rotate it on the expanded north-up HUD map.
+     ctx.save();
+-    ctx.translate(VIEW / 2, VIEW / 2);
+-    ctx.rotate(this.big ? -state.h : 0);
++    ctx.translate(size / 2, size / 2);
++    if (circular && this.big) ctx.rotate(-state.h);
++    ctx.scale(scale, scale);
+     ctx.fillStyle = '#ffcf5a';
+     ctx.strokeStyle = '#2a1a0c';
+     ctx.lineWidth = 2;
+diff --git a/outback-haul/src/style.css b/outback-haul/src/style.css
+index a14371c..81db49d 100644
+--- a/outback-haul/src/style.css
++++ b/outback-haul/src/style.css
+@@ -24,7 +24,7 @@ button:active,button.on{background:var(--ochre);color:#2a1a0c}
+ .pad button{opacity:.65}
+ body.cp .pad button{width:56px;height:56px;font-size:22px;opacity:.35}
+ body.cp .side button{opacity:.5}
+-body.cp #mm:not(.big){width:156px;height:156px;top:calc(96px + env(safe-area-inset-top));opacity:.94}
++body.cp #mm{display:none}
+ body.cp #interact{left:auto;right:calc(158px + env(safe-area-inset-right));transform:none;bottom:calc(30px + env(safe-area-inset-bottom))}
+ 
+ /* ---- driver assist: cruise control + lane assist ---- */
+diff --git a/outback-haul/src/vehicles/cockpit.js b/outback-haul/src/vehicles/cockpit.js
+index 78f6071..fec8971 100644
+--- a/outback-haul/src/vehicles/cockpit.js
++++ b/outback-haul/src/vehicles/cockpit.js
+@@ -19,9 +19,8 @@ const GW = 800, GH = 320;
+ export const COCKPIT_LAYER = 1;
+ 
+ /**
+- * Wide-view layout. The interior is deliberately compact so that at least ~80 % of the frame is the outside world
+- * (tests/cockpit-view.test.mjs measures it): the dash line sits 50 cm below the eye, the bonnet falls away steeply
+- * from it, the roof and windscreen header are out of frame and the pillars are slim tubes.
++ * Wide-view layout. The interior stays low so the road remains open, while the upper windscreen header is brought
++ * into the top of the cockpit view to give the cabin a taller, more complete frame.
+  */
+ const DASH_DROP = 0.53;
+ /** Bonnet slope (rad). A bonnet that falls away from the cowl keeps the road visible; a flat slab did not. */
+@@ -33,12 +32,11 @@ const DASH_SLOPE = Math.atan2(0.05, 0.5);
+ const CLUSTER_W = 0.32, CLUSTER_H = 0.128;
+ 
+ /**
+- * First-person interior: a low, compact dashboard, slim pillars, a small steering wheel with gloved hands, a working
+- * gauge cluster (round speedometer + tachometer drawn to a canvas, seen through the wheel, with cruise-control and
+- * lane-assist indicators), a nav screen showing the minimap and (optionally) a rear-view mirror.
++ * First-person interior: a taller framed windscreen, wider dashboard, slim pillars, a steering wheel with gloved hands,
++ * a working gauge cluster, a square live navigation display and (optionally) a rear-view mirror.
+  *
+  * @param def            vehicle definition
+- * @param minimapCanvas  the HUD minimap canvas (shown on the nav screen)
++ * @param minimapCanvas  the square live navigation canvas
+  * @param mirrorTexture  render-target texture for the rear-view mirror, or null (low quality)
+  * @returns Group with userData.update(state, throttle, dt, assist) and userData.wheelRoot
+  */
+@@ -104,23 +102,26 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
+   } else {
+     const baseZ = eyeZ + 0.95; // base of the windscreen
+     const topZ = eyeZ + 1.2;
+-    const topY = eyeY + 1.3; // far above the frame: the roof line and header are never in view
++    const topY = eyeY + 0.6; // bring the upper windshield rim into view without crowding the road
+     const midZ = (topZ + baseZ) / 2;
+     const pillarY0 = baseY - 0.14; // the pillars start inside the cowl, so they never float above the dash line
+     const slope = Math.atan2(topY - pillarY0, topZ - baseZ);
+     const glassLen = Math.hypot(topY - pillarY0, topZ - baseZ);
+ 
+     box(2 * halfW - 0.05, 0.1, 0.5, dark, 0, baseY - 0.05, eyeZ + 0.78, DASH_SLOPE); // dash top: a thin, low, sloped shell
++    // Upper windshield rim: ties the A-pillars together and makes the taller cockpit frame visible.
++    box(2 * (halfW + 0.18), 0.055, 0.065, dark, 0, topY, topZ);
+     box(2 * halfW - 0.3, 0.01, 0.025, paint, 0, baseY - 0.004, eyeZ + 0.58); // body-colour trim strip
+     // Instrument cluster: a small hooded display right behind the wheel, seen through its upper opening.
+     const clusterY = eyeY - 0.385, clusterZ = eyeZ + 0.74;
+     box(CLUSTER_W + 0.03, CLUSTER_H + 0.03, 0.05, dark, seatX, clusterY, clusterZ + 0.04); // housing
+     box(CLUSTER_W + 0.03, 0.012, 0.09, dark, seatX, clusterY + CLUSTER_H / 2 + 0.018, clusterZ + 0.0, -0.25); // brow
+     screen(seatX, clusterY, clusterZ, CLUSTER_W, CLUSTER_H, gaugeTex);
+-    // Centre screen: a small slanted tablet low on the dash.
+-    box(0.2, 0.07, 0.04, dark, 0.14, baseY + 0.025, eyeZ + 0.9);
+-    screen(0.14, baseY + 0.03, eyeZ + 0.878, 0.17, 0.062, navTex, 0.3);
+-    // Rear-view mirror: small, high and out of the road view.
++    // Square in-dash navigation display, sized to read clearly without covering the windscreen.
++    const navX = 0.14, navY = baseY + 0.045, navZ = eyeZ + 0.9;
++    box(0.32, 0.32, 0.05, dark, navX, navY, navZ); // substantial bezel around the square map
++    screen(navX, navY, navZ - 0.03, 0.265, 0.265, navTex, 0.3);
++    // Rear-view mirror: retain the original compact size and placement.
+     const mirrorY = eyeY + 0.42, mirrorZ = baseZ + 0.05;
+     box(0.025, topY - mirrorY, 0.025, dark, 0, (topY + mirrorY) / 2, mirrorZ + 0.01); // stalk up out of frame
+     box(0.18, 0.066, 0.025, dark, 0, mirrorY, mirrorZ + 0.01); // mirror housing
+@@ -134,9 +135,8 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
+     for (const s of [-1, 1]) {
+       const near = s === Math.sign(seatX); // the A pillar next to the driver is the slightly thicker one
+       const t = near ? 0.036 : 0.028;
+-      // A pillar: a slim tube that leans outward as it rises, so the windscreen opens up wide instead of reading as a
+-      // tall narrow slot (the top is far out of frame, so only the lower, nearer part of the lean is ever seen)
+-      const foot = new Vector3(s * (halfW - 0.01), pillarY0, baseZ), crown = new Vector3(s * (halfW + 0.75), topY, topZ);
++      // A pillar: a slim tube with a restrained outward flare, framing the full-height windscreen without crowding the view.
++      const foot = new Vector3(s * (halfW - 0.01), pillarY0, baseZ), crown = new Vector3(s * (halfW + 0.18), topY, topZ);
+       const bar = new Mesh(new BoxGeometry(t, t, foot.distanceTo(crown)), dark);
+       bar.position.copy(foot).add(crown).multiplyScalar(0.5);
+       group.add(bar);
