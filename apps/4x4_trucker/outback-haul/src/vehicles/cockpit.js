@@ -134,7 +134,13 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     for (const s of [-1, 1]) {
       const near = s === Math.sign(seatX); // the A pillar next to the driver is the slightly thicker one
       const t = near ? 0.036 : 0.028;
-      box(t, t, glassLen, dark, s * (halfW - 0.01), (pillarY0 + topY) / 2, midZ, slope); // A pillar: a slim tube
+      // A pillar: a slim tube that leans outward as it rises, so the windscreen opens up wide instead of reading as a
+      // tall narrow slot (the top is far out of frame, so only the lower, nearer part of the lean is ever seen)
+      const foot = new Vector3(s * (halfW - 0.01), pillarY0, baseZ), crown = new Vector3(s * (halfW + 0.70), topY, topZ);
+      const bar = new Mesh(new BoxGeometry(t, t, foot.distanceTo(crown)), dark);
+      bar.position.copy(foot).add(crown).multiplyScalar(0.4);
+      group.add(bar);
+      bar.lookAt(crown);
       box(0.06, 0.4, 0.08, dark, s * halfW, baseY + 0.2, eyeZ - 0.3); // B pillar (behind the driver)
       box(0.06, 0.62, 1.7, slate, s * halfW, baseY - 0.33, eyeZ + 0.05); // door panel
       box(0.1, 0.035, 1.7, dark, s * halfW, baseY - 0.045, eyeZ + 0.05); // armrest
