@@ -1,4 +1,4 @@
-import { Box3, Group, InstancedMesh, Object3D, Vector3, SRGBColorSpace } from 'three';
+import { Box3, Color, Group, InstancedMesh, Object3D, Vector3, SRGBColorSpace } from 'three';
 import { createSpatialInstanceTiles, spatiallyTileFallbacks, DEFAULT_SCENERY_TILE_SIZE } from './spatialTiles.js';
 import { createModelLoader, getOptimizedAssetUrl, loadGltfWithFallback } from '../../util/modelAssetLoader.js';
 
@@ -119,6 +119,15 @@ export async function addInstancedLibrarySet({
           );
           dummy.updateMatrix();
           instances.setMatrixAt(i, dummy.matrix);
+        }
+        // optional per-instance tint ([r, g, b] multipliers) gives a stand of trees natural variation
+        if (modelPlacements.some((placement) => placement.tint)) {
+          const tint = new Color();
+          for (let i = 0; i < modelPlacements.length; i++) {
+            const t = modelPlacements[i].tint || [1, 1, 1];
+            instances.setColorAt(i, tint.setRGB(t[0], t[1], t[2]));
+          }
+          instances.instanceColor.needsUpdate = true;
         }
         instances.instanceMatrix.needsUpdate = true;
         instances.castShadow = !low && spec.castShadow !== false;

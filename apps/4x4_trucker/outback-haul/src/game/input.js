@@ -92,6 +92,10 @@ export class Input {
     bind('maps-btn', actions.openMaps);
     bind('interact', actions.interact);
     bind('low-range', actions.toggleLowRange);
+    bind('cc', actions.toggleCruise);
+    bind('cc-plus', actions.cruiseUp);
+    bind('cc-minus', actions.cruiseDown);
+    bind('lka', actions.toggleLane);
 
     this.actions.clear();
     const add = (code, key, fn) => {
@@ -105,5 +109,11 @@ export class Input {
     add('KeyL', 'l', actions.toggleLowRange);
     add('Escape', 'escape', actions.openMaps);
     add('KeyE', 'e', actions.interact);
+    add('KeyV', 'v', actions.toggleCruise);
+    add('KeyK', 'k', actions.toggleLane);
+    add('Equal', '=', actions.cruiseUp);
+    add('NumpadAdd', '+', actions.cruiseUp);
+    add('Minus', '-', actions.cruiseDown);
+    add('NumpadSubtract', null, actions.cruiseDown);
   }
 }

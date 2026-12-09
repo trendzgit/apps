@@ -15,6 +15,9 @@ const smoothNoise = (t, phase) => 0.6 * (
  */
 const HORIZON_BIAS = 7 * Math.PI / 180;
 
+/** Vertical field of view inside the car. Wider than before (70): the same interior takes less of the frame. */
+export const COCKPIT_FOV = 74;
+
 const MODES = ['Chase camera', 'Bonnet camera', 'Cockpit camera: drag to look around', 'Dashboard camera'];
 const FOOT_CAMERA_STORAGE_KEY = 'outback-haul-foot-camera';
 
@@ -63,7 +66,7 @@ export class CameraRig {
     // Phase 7: the interior is drawn in its own pass (layer COCKPIT_LAYER) with a tight near/far range after the
     // world, on a cleared depth buffer. Three.js tests lights against the camera's layers too, so the two global
     // lights are enabled on that layer as well.
-    this.cockpitCamera = new PerspectiveCamera(70, 1, 0.05, 12);
+    this.cockpitCamera = new PerspectiveCamera(COCKPIT_FOV, 1, 0.05, 12);
     this.cockpitCamera.layers.set(COCKPIT_LAYER);
     stage.sun.layers.enable(COCKPIT_LAYER);
     stage.hemi.layers.enable(COCKPIT_LAYER);
@@ -244,7 +247,7 @@ export class CameraRig {
     if (next) this.anchor.add(next);
   }
 
-  update(dt, { def, visual, state, surface, heightAt, throttle }) {
+  update(dt, { def, visual, state, surface, heightAt, throttle, assist = null }) {
     const { camera } = this.stage;
     const mode = this.mode;
     const heading = [Math.sin(state.h), Math.cos(state.h)];
@@ -327,11 +330,11 @@ export class CameraRig {
       visual.group.traverse((o) => { if (o.isMesh && !o.userData.hidden) o.visible = !inside; });
     }
     if (mode > 1 && visual.cockpit) {
-      visual.cockpit.userData.update(state, throttle, dt);
+      visual.cockpit.userData.update(state, throttle, dt, assist);
       if (visual.cockpit.userData.wheelRoot) visual.cockpit.userData.wheelRoot.visible = mode === 2;
     }
 
-    const wantFov = mode > 1 ? 70 : mode === 1 ? 62 : 60 + speedFrac * 12;
+    const wantFov = mode > 1 ? COCKPIT_FOV : mode === 1 ? 62 : 60 + speedFrac * 12;
     const fov = Math.min(mode > 1 ? 100 : 85, Math.max(wantFov, 114.6 * Math.atan(0.916 / camera.aspect)));
     if (Math.abs(camera.fov - fov) > 0.1) {
       camera.fov = fov;

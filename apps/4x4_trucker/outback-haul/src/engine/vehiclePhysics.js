@@ -4,7 +4,7 @@ import { deriveSuspension, tyreGripFactor } from './suspensionTuning.js';
 import { FIXED_STEP } from './physics.js';
 import {
   DRIVE_TUNING, shouldUseDriftBrake, steeringRatioForSpeed,
-  steeringResponseForSpeed, wheelBrakeFraction,
+  steeringResponseForSpeed, wheelBrakeFraction, engineAccel,
 } from './driveTuning.js';
 
 const G = 9.81;
@@ -193,17 +193,18 @@ export class VehiclePhysics {
     // converted with FIXED_STEP below. (Used as impulses directly, coasting dragged the car at 0.26 g.)
     let brake = mass * G * 0.02 * surface.drag; // light engine braking while coasting, about 0.02 g
     const offroad = !!surface.offroad;
-    const lowRangeRatio = this.lowRange ? 1.62 : 1;
-    const speedLimit = def.topSpeed * (this.lowRange ? 0.38 : 1);
-    const surfaceTorque = offroad ? 1.16 : 1;
-    if (input.th) {
-      const speedFraction = Math.max(0, forwardSpeed) / Math.max(1, speedLimit);
-      engine = Math.max(0, 1 - speedFraction) * mass * def.power * 0.5 * (0.6 + 0.4 * grip) * surfaceTorque * lowRangeRatio;
+    // Pedals are analogue when the driver assists (cruise control, comfort shaping) supply `thr` / `brk` (0..1);
+    // otherwise the keys' on/off `th` / `br` behave exactly as before.
+    const thr = input.thr ?? (input.th ? 1 : 0);
+    const brk = input.brk ?? (input.br ? 1 : 0);
+    if (thr > 0) {
+      engine = mass * engineAccel(def, forwardSpeed, surface, this.lowRange) * thr;
       brake = 0;
     }
-    if (input.br) {
-      if (forwardSpeed > 1.5) brake = mass * G * 0.9; // about 0.9 g, limited by the tyres in practice
+    if (brk > 0) {
+      if (!input.br || forwardSpeed > 1.5) brake = mass * G * 0.9 * brk; // about 0.9 g at full pedal, limited by the tyres in practice
       else {
+        const surfaceTorque = offroad ? 1.16 : 1;
         engine = -mass * def.power * 0.25 * Math.max(0, 1 + forwardSpeed / 12) * (this.lowRange ? 1.42 : 1) * surfaceTorque;
         brake = 0;
       }

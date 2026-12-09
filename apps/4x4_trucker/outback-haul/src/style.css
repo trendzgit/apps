@@ -25,6 +25,20 @@ button:active,button.on{background:var(--ochre);color:#2a1a0c}
 body.cp .pad button{width:56px;height:56px;font-size:22px;opacity:.35}
 body.cp .side button{opacity:.5}
 body.cp #mm:not(.big){display:none}
+body.cp #interact{left:auto;right:calc(158px + env(safe-area-inset-right));transform:none;bottom:calc(30px + env(safe-area-inset-bottom))}
+
+/* ---- driver assist: cruise control + lane assist ---- */
+#assist{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:6px;padding:4px 8px;background:var(--glass);border-radius:24px;z-index:6}
+#assist button{width:40px;height:40px;font-size:13px;font-weight:900;letter-spacing:.03em;border:1px solid rgba(224,160,48,.45)}
+#assist #cc-minus,#assist #cc-plus{width:32px;height:32px;font-size:18px;line-height:1;padding:0}
+#assist #lka{width:46px}
+#ccset{min-width:40px;text-align:center;font-size:13px;font-weight:800;white-space:nowrap}
+#assist button.on{background:#3fcf72;color:#06240f;border-color:#8cf0ae}
+#assist button.armed{background:rgba(63,207,114,.28);border-color:#8cf0ae}
+#assist button.warn{background:#ffbf3a;color:#2a1a0c;border-color:#ffe08a}
+.on-foot #assist{display:none}
+body.cp #assist{bottom:auto;top:calc(52px + env(safe-area-inset-top))}
+@media (max-width:700px){body:not(.cp) #assist{bottom:calc(98px + env(safe-area-inset-bottom))}}
 
 /* ---- map select / loading screens ---- */
 .screen{position:fixed;inset:0;z-index:20;display:flex;overflow:auto;

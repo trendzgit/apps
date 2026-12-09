@@ -8,6 +8,7 @@ import { clamp, smoothstep, makeRng } from '../util/math.js';
 import { createTerrainGeometry, createGroundTexture } from './builders/terrain.js';
 import { addInstancedNatureSet } from './builders/natureAssets.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
+import { PolylineRoadGuide } from '../engine/laneGuide.js';
 
 /** MAP 1 - the original Outback Haul world: red desert, five outback towns. */
 
@@ -60,6 +61,9 @@ for (const segment of ROAD_SEGMENTS) {
     ROAD_GRID.get(key).push(segment);
   }
 }
+
+/** Road guidance for lane keeping and the cruise curve limiter (see engine/laneGuide.js). */
+const LANE_GUIDE = new PolylineRoadGuide(ROAD_SAMPLES, { halfWidth: ROAD_HALF_WIDTH });
 
 /** Distance from the nearest point on the Outback road network. */
 function roadDistance(x, z) {
@@ -261,6 +265,7 @@ export default {
   heightAt,
   surfaceAt,
   minimapColor,
+  laneGuide: LANE_GUIDE,
 
   build({ group, colliders, low }) {
     // NOTE: RNG call order is part of the world's identity. Don't reorder.
@@ -303,7 +308,11 @@ export default {
     // All foliage is instanced so the richer silhouettes remain browser friendly.
     // The curated glTF trees are heavier than the old primitives, so use fewer
     // hero plants while keeping the existing grove placement pattern.
-    const TREE_COUNT = low ? 92 : 148;
+    // TREE_BASE is the original grove layout; its RNG order is part of the world's identity, so it is untouched.
+    // TREE_EXTRA adds roadside avenues and denser stands, placed afterwards with their own random stream.
+    const TREE_BASE = low ? 92 : 148;
+    const TREE_EXTRA = low ? 130 : 340;
+    const TREE_COUNT = TREE_BASE + TREE_EXTRA;
     const ROCK_COUNT = low ? 75 : 135;
     const SHRUB_COUNT = low ? 150 : 250;
     const treeRng = makeRng(2031); // independent seed; road and town placement remain stable
@@ -346,45 +355,43 @@ export default {
     }
 
     let treeIndex = 0, branchIndex = 0, leafIndex = 0;
-    while (treeIndex < TREE_COUNT) {
-      let x, z;
-      // Natural groves mixed with scattered individual trees; avoid grid-like placement.
-      if (vegetationCenters.length && treeRng() < 0.68) {
-        const center = vegetationCenters[(treeRng() * vegetationCenters.length) | 0];
-        const angle = treeRng() * Math.PI * 2, radius = Math.pow(treeRng(), 0.65) * 62;
-        x = center.x + Math.cos(angle) * radius;
-        z = center.z + Math.sin(angle) * radius;
-      } else {
-        x = (treeRng() - 0.5) * 960;
-        z = (treeRng() - 0.5) * 960;
+    const occupied = new Map(); // coarse hash so planted trunks keep their distance
+    const cellOf = (x, z) => Math.floor(x / 5) + ',' + Math.floor(z / 5);
+    const crowded = (x, z, spacing) => {
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        for (const t of occupied.get((Math.floor(x / 5) + dx) + ',' + (Math.floor(z / 5) + dz)) || []) {
+          if ((t.x - x) ** 2 + (t.z - z) ** 2 < spacing * spacing) return true;
+        }
       }
-      if (townBlend(x, z) < 1 || roadDistance(x, z) < ROAD_HALF_WIDTH + ROAD_SHOULDER + 5) continue;
-
-      const s = 0.76 + treeRng() * 0.48;
-      const yaw = treeRng() * Math.PI * 2;
+      return false;
+    };
+    /** Plant one eucalypt (procedural fallback geometry + collider); `rng` decides every detail. */
+    const plantTree = (rng, x, z) => {
+      const s = 0.76 + rng() * 0.48;
+      const yaw = rng() * Math.PI * 2;
       const groundY = heightAt(x, z);
-      const leanX = (treeRng() - 0.5) * 0.075;
-      const leanZ = (treeRng() - 0.5) * 0.075;
+      const leanX = (rng() - 0.5) * 0.075;
+      const leanZ = (rng() - 0.5) * 0.075;
       setScenicInstance(trunks, treeIndex, x, groundY + 3.9 * s, z, s, s, s, yaw, leanX, leanZ);
-      trunks.setColorAt(treeIndex, new Color().setRGB(0.58 + treeRng() * 0.16, 0.48 + treeRng() * 0.12, 0.36 + treeRng() * 0.10, SRGBColorSpace));
+      trunks.setColorAt(treeIndex, new Color().setRGB(0.58 + rng() * 0.16, 0.48 + rng() * 0.12, 0.36 + rng() * 0.10, SRGBColorSpace));
 
       // Sparse mallee/eucalypt limbs: fewer heavy branches, more visible open space.
       // This silhouette deliberately avoids a round, continuous ball-shaped crown.
       const branchAngles = [0.15, 1.18, 2.32, 3.35, 4.42, 5.46];
       for (let b = 0; b < branchAngles.length; b++) {
-        const a = yaw + branchAngles[b] + (treeRng() - 0.5) * 0.42;
-        const length = 0.62 + treeRng() * 0.24;
-        const dir = new Vector3(Math.cos(a) * length, 0.58 + treeRng() * 0.26, Math.sin(a) * length).normalize();
+        const a = yaw + branchAngles[b] + (rng() - 0.5) * 0.42;
+        const length = 0.62 + rng() * 0.24;
+        const dir = new Vector3(Math.cos(a) * length, 0.58 + rng() * 0.26, Math.sin(a) * length).normalize();
         scenicDummy.position.set(
-          x + dir.x * (0.72 + treeRng() * 0.18) * s,
-          groundY + (4.5 + b * 0.34 + (treeRng() - 0.5) * 0.3) * s,
-          z + dir.z * (0.72 + treeRng() * 0.18) * s,
+          x + dir.x * (0.72 + rng() * 0.18) * s,
+          groundY + (4.5 + b * 0.34 + (rng() - 0.5) * 0.3) * s,
+          z + dir.z * (0.72 + rng() * 0.18) * s,
         );
         scenicDummy.quaternion.setFromUnitVectors(upAxis, dir);
-        scenicDummy.scale.set(s * 0.48, s * (0.72 + treeRng() * 0.15), s * 0.48);
+        scenicDummy.scale.set(s * 0.48, s * (0.72 + rng() * 0.15), s * 0.48);
         scenicDummy.updateMatrix();
         branches.setMatrixAt(branchIndex, scenicDummy.matrix);
-        branches.setColorAt(branchIndex, new Color().setRGB(0.48 + treeRng() * 0.12, 0.39 + treeRng() * 0.10, 0.29 + treeRng() * 0.08, SRGBColorSpace));
+        branches.setColorAt(branchIndex, new Color().setRGB(0.48 + rng() * 0.12, 0.39 + rng() * 0.10, 0.29 + rng() * 0.08, SRGBColorSpace));
         branchIndex++;
       }
 
@@ -405,21 +412,40 @@ export default {
       const cy = Math.cos(yaw), sy = Math.sin(yaw);
       for (let c = 0; c < crownShapes.length; c++) {
         const [ox, oy, oz, sx, syScale, sz] = crownShapes[c];
-        const jx = (treeRng() - 0.5) * 0.42, jy = (treeRng() - 0.5) * 0.34, jz = (treeRng() - 0.5) * 0.42;
+        const jx = (rng() - 0.5) * 0.42, jy = (rng() - 0.5) * 0.34, jz = (rng() - 0.5) * 0.42;
         const localX = (ox + jx) * s, localZ = (oz + jz) * s;
         const leafX = x + localX * cy + localZ * sy;
         const leafZ = z - localX * sy + localZ * cy;
-        const leafScale = 0.78 + treeRng() * 0.28;
+        const leafScale = 0.78 + rng() * 0.28;
         setScenicInstance(canopy, leafIndex, leafX, groundY + (oy + jy) * s, leafZ,
-          sx * s * leafScale, syScale * s * leafScale, sz * s * leafScale, treeRng() * Math.PI * 2,
-          (treeRng() - 0.5) * 0.24, (treeRng() - 0.5) * 0.24);
-        canopy.setColorAt(leafIndex, canopyPalette[(treeRng() * canopyPalette.length) | 0]);
+          sx * s * leafScale, syScale * s * leafScale, sz * s * leafScale, rng() * Math.PI * 2,
+          (rng() - 0.5) * 0.24, (rng() - 0.5) * 0.24);
+        canopy.setColorAt(leafIndex, canopyPalette[(rng() * canopyPalette.length) | 0]);
         leafIndex++;
       }
       colliders.addCircle(x, z, 0.72 * s);
       treePlacements.push({ x, z, yaw, scale: s });
+      const key = cellOf(x, z);
+      if (!occupied.has(key)) occupied.set(key, []);
+      occupied.get(key).push({ x, z });
       treeIndex++;
+    };
+    while (treeIndex < TREE_BASE) {
+      let x, z;
+      // Natural groves mixed with scattered individual trees; avoid grid-like placement.
+      if (vegetationCenters.length && treeRng() < 0.68) {
+        const center = vegetationCenters[(treeRng() * vegetationCenters.length) | 0];
+        const angle = treeRng() * Math.PI * 2, radius = Math.pow(treeRng(), 0.65) * 62;
+        x = center.x + Math.cos(angle) * radius;
+        z = center.z + Math.sin(angle) * radius;
+      } else {
+        x = (treeRng() - 0.5) * 960;
+        z = (treeRng() - 0.5) * 960;
+      }
+      if (townBlend(x, z) < 1 || roadDistance(x, z) < ROAD_HALF_WIDTH + ROAD_SHOULDER + 5) continue;
+      plantTree(treeRng, x, z);
     }
+    const baseTreeCount = treeIndex;
 
     let rockIndex = 0;
     while (rockIndex < ROCK_COUNT) {
@@ -479,6 +505,47 @@ export default {
       }
       tuft++;
     }
+
+    // ---- more trees: roadside avenues and denser stands (own random stream; nothing above shifts) ----------
+    // Along every road, trees gather into stands separated by clearings, the way real bush country looks from the
+    // driver's seat; away from the roads the groves get denser. Everything stays at least 10.5 m from a road edge.
+    const extraRng = makeRng(90210);
+    const tryPlant = (x, z, minRoad, spacing = 4.6) => {
+      if (treeIndex >= TREE_COUNT || Math.abs(x) > 462 || Math.abs(z) > 462) return false;
+      if (townBlend(x, z) < 1 || roadDistance(x, z) < minRoad || surfaceAt(x, z) === 2) return false;
+      if (crowded(x, z, spacing)) return false;
+      plantTree(extraRng, x, z);
+      return true;
+    };
+    const avenueLimit = baseTreeCount + Math.round(TREE_EXTRA * 0.72);
+    ROAD_SAMPLES.forEach((samples, route) => {
+      for (let i = 4; i < samples.length - 3 && treeIndex < avenueLimit; i += 2) {
+        const p = samples[i], q = samples[i + 1];
+        const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+        const nx = -(q.z - p.z) / len, nz = (q.x - p.x) / len;
+        for (const side of [-1, 1]) {
+          const stand = 0.5 + 0.5 * Math.sin(i * 0.23 + side * 1.9 + route * 2.3); // 0..1: stands and clearings
+          if (extraRng() > 0.08 + 0.78 * stand * stand) continue;
+          const out = 10.5 + Math.pow(extraRng(), 1.6) * 26;
+          const slide = (extraRng() - 0.5) * 8;
+          tryPlant(p.x + nx * side * out + (q.x - p.x) / len * slide, p.z + nz * side * out + (q.z - p.z) / len * slide, 10.5);
+        }
+      }
+    });
+    for (let attempt = 0; treeIndex < TREE_COUNT && attempt < 6000; attempt++) {
+      let x, z;
+      if (vegetationCenters.length && extraRng() < 0.82) {
+        const center = vegetationCenters[(extraRng() * vegetationCenters.length) | 0];
+        const angle = extraRng() * Math.PI * 2, radius = Math.pow(extraRng(), 0.8) * 54;
+        x = center.x + Math.cos(angle) * radius;
+        z = center.z + Math.sin(angle) * radius;
+      } else {
+        x = (extraRng() - 0.5) * 920;
+        z = (extraRng() - 0.5) * 920;
+      }
+      tryPlant(x, z, ROAD_HALF_WIDTH + ROAD_SHOULDER + 6);
+    }
+    trunks.count = treeIndex;
     branches.count = branchIndex;
     canopy.count = leafIndex;
     grassBladesA.count = grassA;
@@ -520,12 +587,23 @@ export default {
     const treeAssetSpecs = [
       { id: 'tree-thin', file: 'packs/nature-kit/tree-thin.glb', targetHeight: 8.4, scaleX: 0.66, scaleY: 1.12, scaleZ: 0.66, castShadow: true, recolor: { leafsGreen: [0.46, 0.54, 0.30] } },
       { id: 'tree-tall', file: 'packs/nature-kit/tree-tall.glb', targetHeight: 8.9, scaleX: 0.72, scaleY: 1.08, scaleZ: 0.72, castShadow: true, recolor: { leafsGreen: [0.40, 0.50, 0.30] } },
+      // a low, bushy mallee for variety between the tall eucalypts
+      { id: 'tree-small', file: 'packs/nature-kit/tree-small.glb', targetHeight: 5.4, scaleX: 0.82, scaleY: 1.0, scaleZ: 0.82, castShadow: true, recolor: { leafsGreen: [0.44, 0.52, 0.30], grass: [0.44, 0.52, 0.30] } },
     ];
     const treeBuckets = new Map(treeAssetSpecs.map((spec) => [spec.id, []]));
     for (let i = 0; i < treePlacements.length; i++) {
       const placement = treePlacements[i];
-      const model = (i % 5 === 0) ? 'tree-tall' : 'tree-thin';
-      treeBuckets.get(model).push({ ...placement, model, scale: 0.78 + treeRng() * 0.24 });
+      if (i < baseTreeCount) { // the original groves keep their original species mix
+        const model = (i % 5 === 0) ? 'tree-tall' : 'tree-thin';
+        treeBuckets.get(model).push({ ...placement, model, scale: 0.78 + treeRng() * 0.24 });
+      } else { // the new trees: a mix of species, sizes and slight tints
+        const m = i % 10;
+        const model = m < 2 ? 'tree-tall' : m < 4 ? 'tree-small' : 'tree-thin';
+        const b = 0.86 + extraRng() * 0.26;
+        treeBuckets.get(model).push({
+          ...placement, model, scale: 0.74 + extraRng() * 0.34, tint: [b, b * (0.97 + extraRng() * 0.06), b * 0.94],
+        });
+      }
     }
     addInstancedLibrarySet({
       group, specs: treeAssetSpecs, placements: [...treeBuckets.values()].flat(), heightAt, low,

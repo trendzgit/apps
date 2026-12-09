@@ -7,6 +7,7 @@ import { createTerrainGeometry, createGroundTexture } from './builders/terrain.j
 import { placeInstance } from './builders/instancing.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
 import { createAnimalHerd } from './builders/animals.js';
+import { PolylineRoadGuide } from '../engine/laneGuide.js';
 import { createRiverWildlife } from './builders/riverWildlife.js';
 import {
   RIVER_RIDGE_ROUTE, FORD_Z, RIVER_Z_MIN, RIVER_Z_MAX, RIVER_HALF_WIDTH,
@@ -51,6 +52,17 @@ function roadDistance(x, z) {
   }
   return best;
 }
+
+/** The same wiggly centrelines roadDistance() measures, sampled into polylines for lane keeping. */
+const LANE_GUIDE = new PolylineRoadGuide(ROADS.map(([ai, bi], i) => {
+  const a = FARMS[ai], b = FARMS[bi];
+  const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz), pts = [];
+  for (let n = 0; n <= 48; n++) {
+    const t = n / 48, bend = Math.sin(t * len * 0.026 + i * 1.7) * 14 * Math.sin(Math.PI * t);
+    pts.push({ x: a.x + dx * t + (-dz / len) * bend, z: a.z + dz * t + (dx / len) * bend });
+  }
+  return pts;
+}), { halfWidth: ROAD_HALF_WIDTH });
 
 const hash = (a, b) => {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
@@ -137,6 +149,7 @@ export default {
   heightAt,
   surfaceAt,
   minimapColor,
+  laneGuide: LANE_GUIDE,
 
   build({ group, colliders, low, physics }) {
     const rng = makeRng(21);
@@ -180,9 +193,10 @@ export default {
 
     // ---- scatter: trees, rocks, hay bales -----------------------------------------------------
     const TREES = 380, ROCKS = 90, BALES = 70;
-    const trunks = new InstancedMesh(new CylinderGeometry(0.3, 0.45, 4, 6), lambert(0x6b4f3a), TREES);
-    const crowns = new InstancedMesh(new IcosahedronGeometry(2.8, 1), lambert(0x4e8a3e), TREES);
-    const crowns2 = new InstancedMesh(new IcosahedronGeometry(2.2, 1), lambert(0x5f9a48), TREES);
+    const AVENUE = low ? 70 : 170; // extra tree-lined lane trees, planted last with their own random stream
+    const trunks = new InstancedMesh(new CylinderGeometry(0.3, 0.45, 4, 6), lambert(0x6b4f3a), TREES + AVENUE);
+    const crowns = new InstancedMesh(new IcosahedronGeometry(2.8, 1), lambert(0x4e8a3e), TREES + AVENUE);
+    const crowns2 = new InstancedMesh(new IcosahedronGeometry(2.2, 1), lambert(0x5f9a48), TREES + AVENUE);
     const rocks = new InstancedMesh(new DodecahedronGeometry(1, 1), lambert(0x8c8c88), ROCKS);
     const bales = new InstancedMesh(new CylinderGeometry(0.95, 0.95, 1.5, 12).rotateZ(Math.PI / 2), lambert(0xd8be5a), BALES);
 
@@ -210,6 +224,36 @@ export default {
       n++;
     }
     for (const treeMesh of [trunks, crowns, crowns2]) treeMesh.count = visibleTreeCount;
+
+    // Tree-lined lanes: stands of trees along the gravel roads, with gaps, so a drive through the valley has shade and
+    // rhythm. They keep 8 m from the road and out of the river trail, and use their own random stream.
+    {
+      const avenueRng = makeRng(31337);
+      let planted = 0;
+      LANE_GUIDE.routes.forEach(({ pts }, route) => {
+        for (let i = 2; i < pts.length - 2 && planted < AVENUE; i++) {
+          const p = pts[i], q = pts[i + 1], len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+          for (const side of [-1, 1]) {
+            const stand = 0.5 + 0.5 * Math.sin(i * 0.55 + side * 1.3 + route * 2.1);
+            if (avenueRng() > 0.12 + 0.8 * stand) continue;
+            const out = 8 + avenueRng() * 6;
+            const x = p.x - ((q.z - p.z) / len) * side * out + (avenueRng() - 0.5) * 3;
+            const z = p.z + ((q.x - p.x) / len) * side * out + (avenueRng() - 0.5) * 3;
+            if (!free(x, z) || roadDistance(x, z) < 7.5 || !riverRidgeRouteClear(x, z, 13)) continue;
+            const sc = 0.9 + avenueRng() * 0.5, yaw = avenueRng() * 6;
+            const k = visibleTreeCount;
+            placeInstance(trunks, k, { x, z, y: heightAt(x, z), scale: sc, yOffset: 2, yScale: 1, yaw });
+            placeInstance(crowns, k, { x, z, y: heightAt(x, z), scale: sc, yOffset: 5.6, yScale: 0.85, yaw });
+            placeInstance(crowns2, k, { x: x + 1.4 * sc, z: z - 0.9 * sc, y: heightAt(x, z), scale: sc * 0.8, yOffset: 4.7, yScale: 0.85, yaw });
+            colliders.addCircle(x, z, 0.65 * sc);
+            treeSpots.push({ x, z, s: sc });
+            visibleTreeCount++;
+            planted++;
+          }
+        }
+      });
+      for (const treeMesh of [trunks, crowns, crowns2]) treeMesh.count = visibleTreeCount;
+    }
     for (let n = 0; n < ROCKS; ) {
       const [x, z] = spot();
       if (!free(x, z) || !riverRidgeRouteClear(x, z, 7)) continue;

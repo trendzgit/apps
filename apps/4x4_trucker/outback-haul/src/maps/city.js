@@ -3,6 +3,7 @@ import {
   PlaneGeometry, BufferGeometry, BufferAttribute, CanvasTexture, RepeatWrapping, AdditiveBlending, Object3D, SRGBColorSpace,
 } from 'three';
 import { makeRng, lerp } from '../util/math.js';
+import { GridLaneGuide } from '../engine/laneGuide.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
 import { spatiallyTileInstancedMesh, DEFAULT_SCENERY_TILE_SIZE } from './builders/spatialTiles.js';
 
@@ -362,6 +363,7 @@ export default {
   heightAt: () => 0,
   surfaceAt,
   minimapColor,
+  laneGuide: new GridLaneGuide({ pitch: PITCH, laneOffset: 3, roadWidth: ROAD, min: -5, max: 5 }),
 
   build({ group, colliders, low }) {
     const L = getLayout();

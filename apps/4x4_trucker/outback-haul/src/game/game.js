@@ -7,6 +7,8 @@ import { createPerformanceHud } from '../engine/performanceHud.js';
 import { Atmosphere } from '../engine/atmosphere.js';
 import { PhysicsWorld } from '../engine/physics.js';
 import { VehiclePhysics } from '../engine/vehiclePhysics.js';
+import { DriverAssist } from '../engine/driverAssist.js';
+import { createHazardProbe } from '../engine/hazards.js';
 import { ColliderGrid, resolveColliders } from '../engine/colliders.js';
 import { EngineAudio } from '../engine/audio.js';
 import { DustParticles } from '../engine/particles.js';
@@ -36,6 +38,8 @@ export function createGame() {
   const physics = new PhysicsWorld();
   const vehiclePhysics = new VehiclePhysics(physics);
   const colliders = new ColliderGrid();
+  // Calm drive: smooth steering/pedals, cruise control (V), lane centring (K). ?comfort=0 restores raw key steering.
+  const assist = new DriverAssist({ onEvent: (message) => hud.toast(message), comfort: params.get('comfort') !== '0' });
   const audio = new EngineAudio();
   const dust = new DustParticles(stage.scene);
   const hud = new Hud();
@@ -51,6 +55,9 @@ export function createGame() {
   const state = { x: 0, z: 0, h: 0, v: 0, y: 0, ss: 0, hit: 0, land: 0, air: false };
   let map = null, mapGroup = null, mapRuntime = null, mapSpawn = null, vehicleIndex = 0, visual = null, loading = false;
   let traffic = null, peds = null;
+  const hazardProbe = createHazardProbe({
+    colliders, getTraffic: () => traffic, getPeds: () => peds, getStanding: () => standing.getList(),
+  });
   let dynamics = [], footDynamics = []; // moving/standing obstacles for the driven car, and for the character on foot
   let activeVehicleDef = VEHICLES[0];
   const parkedVehicles = [];
@@ -117,6 +124,7 @@ export function createGame() {
     vehicleIndex = index % VEHICLES.length;
     const def = VEHICLES[vehicleIndex];
     activeVehicleDef = def;
+    assist.reset();
     if (visual) {
       doorAnimations.length = 0;
       stage.scene.remove(visual.group);
@@ -176,6 +184,7 @@ export function createGame() {
 
   function activateStreetVehicle(stolen) {
     parkCurrentVisual();
+    assist.reset();
     const def = createStreetVehicleDef(stolen);
     activeVehicleDef = def;
     visual = createDrivingVisual(def);
@@ -195,6 +204,7 @@ export function createGame() {
   function activateParkedVehicle(index) {
     if (index < 0 || index >= parkedVehicles.length) return false;
     parkCurrentVisual();
+    assist.reset();
     const parked = parkedVehicles.splice(index, 1)[0];
     visual = parked.visual;
     activeVehicleDef = parked.def;
@@ -455,6 +465,7 @@ export function createGame() {
         return;
       }
       vehiclePhysics.park();
+      assist.reset();
       audio.park();
       character.teleport(exit.x, exit.z, state.h, map);
       character.startAction('exit', { duration: 0.72, moveX: exit.moveX, moveZ: exit.moveZ });
@@ -559,6 +570,16 @@ export function createGame() {
       hud.toast(cameraRig.cycle());
     },
     toggleMute() { $('mu').textContent = audio.toggleMute() ? '🔇' : '🔊'; },
+    toggleCruise() {
+      if (gameMode !== 'vehicle') return hud.toast('Cruise control works while driving');
+      assist.toggleCruise(state.v);
+    },
+    cruiseUp() { if (gameMode === 'vehicle') assist.adjustCruise(5); },
+    cruiseDown() { if (gameMode === 'vehicle') assist.adjustCruise(-5); },
+    toggleLane() {
+      if (gameMode !== 'vehicle') return hud.toast('Lane assist works while driving');
+      assist.toggleLane(map.laneGuide || null);
+    },
     toggleLowRange() {
       if (gameMode !== 'vehicle') return hud.toast('Enter the vehicle to change range');
       if (Math.abs(state.v) > 2.2) return hud.toast('Slow below 8 km/h before shifting range');
@@ -583,8 +604,11 @@ export function createGame() {
 
     if (gameMode === 'vehicle') {
       const surface = map.surfaces[map.surfaceAt(state.x, state.z)];
-      const throttle = input.held.g;
-      vehiclePhysics.step(def, visual, state, input.drive, surface, dt, colliders, map, dynamics);
+      const drive = assist.update(dt, {
+        input: input.drive, state, def, surface, lowRange: vehiclePhysics.lowRange, guide: map.laneGuide || null, hazard: hazardProbe,
+      });
+      const throttle = drive.th;
+      vehiclePhysics.step(def, visual, state, drive, surface, dt, colliders, map, dynamics);
       const crossed = edgeCrossed(map.id, map.bound, state.x, state.z);
       if (crossed && !loading) travelTo(crossed);
       if (state.hit > 2 || state.land > 3) {
@@ -594,7 +618,9 @@ export function createGame() {
         if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(Math.min(80, force * 6));
       }
       audio.update(def, state, throttle, surface);
-      cameraRig.update(dt, { def, visual, state, surface, heightAt: map.heightAt, throttle });
+      const assistInfo = assist.info;
+      hud.setAssist(assistInfo);
+      cameraRig.update(dt, { def, visual, state, surface, heightAt: map.heightAt, throttle, assist: assistInfo });
       const forwardX = Math.sin(state.h), forwardZ = Math.cos(state.h);
       const rightX = Math.cos(state.h), rightZ = -Math.sin(state.h);
       const rearAxle = def.length * (def.wheelFactor ?? 0.32);
@@ -695,6 +721,6 @@ export function createGame() {
 
   if (params.has('debug')) window.__game = {
     update, colliders, get traffic() { return traffic; }, get peds() { return peds; }, standing, state, character, get gameMode() { return gameMode; },
-    save, get map() { return map; }, input, vehiclePhysics, cameraRig, stage, atmosphere, jobs, loadMap, MAPS, parkedVehicles, streetDrivers, doorAnimations,
+    save, get map() { return map; }, input, assist, vehiclePhysics, cameraRig, stage, atmosphere, jobs, loadMap, MAPS, parkedVehicles, streetDrivers, doorAnimations,
   };
 }

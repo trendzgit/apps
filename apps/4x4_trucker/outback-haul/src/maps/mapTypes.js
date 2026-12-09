@@ -36,6 +36,8 @@
  * @property {Surface[]} surfaces
  * @property {(x:number,z:number)=>number} heightAt     terrain height (m)
  * @property {(x:number,z:number)=>number} surfaceAt    index into `surfaces`
+ * @property {{probe:(x:number,z:number,h:number,lookahead?:number)=>Object|null}} [laneGuide]  road guidance for lane keeping
+ *     and the cruise curve limiter (engine/laneGuide.js); omit and the lane assist reports "no road data"
  * @property {(x:number,z:number)=>number[]} minimapColor  [r,g,b] 0..255 (also used for the select-screen preview)
  * @property {(ctx:{group:import('three').Group, colliders:import('../engine/colliders.js').ColliderGrid, low:boolean})=>{update?:(dt:number, env:{night:number})=>void}|void} build
  *     create scenery inside ctx.group (it is removed + disposed automatically on map change)

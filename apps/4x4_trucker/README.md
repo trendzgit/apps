@@ -19,6 +19,7 @@ The entry page uses an import map to load Three.js r187 and cannon-es from jsDel
 - Press **E** beside a street vehicle to take it. The driver and any passengers exit through animated doors; the traffic vehicle is removed from traffic and becomes player-controlled.
 - Previously used player vehicles remain parked in the world and can be re-entered.
 - On foot, press **C** to toggle between the close over-the-shoulder camera and the original high follow camera; the last choice is remembered. Drag on the scene to look around.
+- **Calm drive** (while driving): **V** cruise control on/off (sets the current speed), **+** / **-** change the set speed by 5 km/h, **K** lane assist (centres the car in its lane on Outback, Green Valley and City roads). The same controls are on-screen buttons (CC, +, -, LKA). Braking cancels cruise; holding the accelerator overrides it; steering takes over from lane assist and it resumes a moment after you let go. Cruise slows for bends and stops short of obstacles, traffic and pedestrians. Add `?comfort=0` to the URL for the old raw key steering.
 - Vehicle doors swing open and close during entry and exit. On a street-car takeover, the occupants leave through their seat doors and run away.
 
 ## Available player vehicles

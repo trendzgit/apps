@@ -18,34 +18,41 @@ const GW = 800, GH = 320;
  */
 export const COCKPIT_LAYER = 1;
 
+/**
+ * Wide-view layout. The interior is deliberately compact so that at least ~80 % of the frame is the outside world
+ * (tests/cockpit-view.test.mjs measures it): the dash line sits 50 cm below the eye, the bonnet falls away steeply
+ * from it, the roof and windscreen header are out of frame and the pillars are slim tubes.
+ */
+const DASH_DROP = 0.53;
 /** Bonnet slope (rad). A bonnet that falls away from the cowl keeps the road visible; a flat slab did not. */
-const BONNET_FALL = 19 * DEG;
+const BONNET_FALL = 30 * DEG;
+/** The dash top slopes down 5 cm over its 50 cm depth, so its far edge (which sets the visible silhouette) is low. */
+const DASH_SLOPE = Math.atan2(0.05, 0.5);
 
-/** The dash top slopes down 7 cm over its 65 cm depth, so its far edge (which sets the visible silhouette) is low. */
-const DASH_SLOPE = Math.atan2(0.07, 0.65);
+/** Compact instrument cluster plane (aspect 2.5 matches the gauge canvas). */
+const CLUSTER_W = 0.32, CLUSTER_H = 0.128;
 
 /**
- * First-person interior: dashboard, pillars, seats, a large steering wheel with gloved hands, a working
- * classic gauge cluster (round speedometer + tachometer drawn to a canvas, visible through the wheel), a nav
- * screen showing the minimap and (optionally) a rear-view mirror.
+ * First-person interior: a low, compact dashboard, slim pillars, a small steering wheel with gloved hands, a working
+ * gauge cluster (round speedometer + tachometer drawn to a canvas, seen through the wheel, with cruise-control and
+ * lane-assist indicators), a nav screen showing the minimap and (optionally) a rear-view mirror.
  *
  * @param def            vehicle definition
  * @param minimapCanvas  the HUD minimap canvas (shown on the nav screen)
  * @param mirrorTexture  render-target texture for the rear-view mirror, or null (low quality)
- * @returns Group with userData.update(state, throttle, dt) and userData.wheelRoot
+ * @returns Group with userData.update(state, throttle, dt, assist) and userData.wheelRoot
  */
 export function createCockpit(def, minimapCanvas, mirrorTexture) {
   const group = new Group();
   const [eyeY, eyeZ] = def.eye;
   const isQuad = !!def.quad;
   const seatX = isQuad ? 0 : -0.36; // driver's lateral offset
-  const dark = phong(0x24262a, 25), slate = phong(0x363a40, 25), light = phong(0x8d8b85, 5);
+  const dark = phong(0x24262a, 25), slate = phong(0x363a40, 25);
   const seat = phong(0x23252a, 5), black = phong(0x0d0d0f, 70), paint = phong(def.color, 80);
   const chrome = phong(0xd0d4d8, 120, { metalness: 0.95, roughness: 0.2 }); // picks up the scene's environment map
   const wood = new MeshStandardMaterial({ color: 0x6a4426, roughness: 0.42, metalness: 0.0 });
-  // Phase 7: the dash line sits 8 cm lower than before (same effect as a higher seat), so more road is visible.
-  const baseY = eyeY - 0.40; // top of the dash
-  const halfW = def.width / 2 - 0.12;
+  const baseY = eyeY - DASH_DROP; // top of the dash
+  const halfW = def.width / 2 - 0.06;
 
   const box = (w, h, d, mat, x, y, z, rotX = 0) => {
     const m = new Mesh(new BoxGeometry(w, h, d), mat);
@@ -95,77 +102,75 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     }
     screen(0, eyeY - 0.12, eyeZ + 0.5, 0.275, 0.11, gaugeTex);
   } else {
-    const topY = eyeY + 0.36; // top of windscreen: the chrome header frames the view, like looking out of a real car
-    const topZ = eyeZ + 1.25;
-    const baseZ = eyeZ + 0.9; // bottom of windscreen
+    const baseZ = eyeZ + 0.95; // base of the windscreen
+    const topZ = eyeZ + 1.2;
+    const topY = eyeY + 1.3; // far above the frame: the roof line and header are never in view
     const midZ = (topZ + baseZ) / 2;
-    const slope = Math.atan2(topY - baseY, topZ - baseZ);
-    const glassLen = Math.hypot(topY - baseY, topZ - baseZ);
+    const pillarY0 = baseY - 0.14; // the pillars start inside the cowl, so they never float above the dash line
+    const slope = Math.atan2(topY - pillarY0, topZ - baseZ);
+    const glassLen = Math.hypot(topY - pillarY0, topZ - baseZ);
 
-    box(2 * halfW - 0.05, 0.14, 0.65, dark, 0, baseY - 0.105, eyeZ + 0.925, DASH_SLOPE); // dash top (thin, sloped shell)
-    box(2 * halfW - 0.3, 0.012, 0.03, paint, 0, baseY - 0.012, eyeZ + 0.72); // body-colour trim strip
-    // Instrument binnacle: two round dials sit set back behind the wheel, seen through its upper opening with a gap
-    // under the top rim (as in a classic sports car). The pod's top stays just below the rim line.
-    box(0.5, 0.353, 0.14, dark, seatX, baseY + 0.1765, eyeZ + 0.77); // front face leaves room for the tilted gauge plane
-    screen(seatX, eyeY - 0.153, eyeZ + 0.65, 0.43, 0.172, gaugeTex);
-    // Centre screen: a small slanted tablet on the dash rather than a tower rising above it.
-    box(0.26, 0.1, 0.05, dark, 0.12, baseY + 0.02, eyeZ + 0.86);
-    screen(0.12, baseY + 0.03, eyeZ + 0.832, 0.22, 0.085, navTex, 0.3);
-    box(0.03, 0.17, 0.03, dark, 0, topY - 0.115, baseZ + 0.01); // mirror stalk
-    box(0.27, 0.105, 0.03, dark, 0, topY - 0.22, baseZ + 0.01); // mirror housing
+    box(2 * halfW - 0.05, 0.1, 0.5, dark, 0, baseY - 0.05, eyeZ + 0.78, DASH_SLOPE); // dash top: a thin, low, sloped shell
+    box(2 * halfW - 0.3, 0.01, 0.025, paint, 0, baseY - 0.004, eyeZ + 0.58); // body-colour trim strip
+    // Instrument cluster: a small hooded display right behind the wheel, seen through its upper opening.
+    const clusterY = eyeY - 0.385, clusterZ = eyeZ + 0.74;
+    box(CLUSTER_W + 0.03, CLUSTER_H + 0.03, 0.05, dark, seatX, clusterY, clusterZ + 0.04); // housing
+    box(CLUSTER_W + 0.03, 0.012, 0.09, dark, seatX, clusterY + CLUSTER_H / 2 + 0.018, clusterZ + 0.0, -0.25); // brow
+    screen(seatX, clusterY, clusterZ, CLUSTER_W, CLUSTER_H, gaugeTex);
+    // Centre screen: a small slanted tablet low on the dash.
+    box(0.2, 0.07, 0.04, dark, 0.14, baseY + 0.025, eyeZ + 0.9);
+    screen(0.14, baseY + 0.03, eyeZ + 0.878, 0.17, 0.062, navTex, 0.3);
+    // Rear-view mirror: small, high and out of the road view.
+    const mirrorY = eyeY + 0.42, mirrorZ = baseZ + 0.05;
+    box(0.025, topY - mirrorY, 0.025, dark, 0, (topY + mirrorY) / 2, mirrorZ + 0.01); // stalk up out of frame
+    box(0.18, 0.066, 0.025, dark, 0, mirrorY, mirrorZ + 0.01); // mirror housing
     if (mirrorTexture) {
-      // 0.24 x 0.09 matches the 256 x 96 render target, so the reflection is not stretched
-      const mirror = screen(0, topY - 0.22, baseZ - 0.02, 0.24, 0.09, mirrorTexture);
+      // 0.16 x 0.06 matches the 256 x 96 render target, so the reflection is not stretched
+      const mirror = screen(0, mirrorY, mirrorZ - 0.005, 0.16, 0.06, mirrorTexture);
       mirror.scale.x = -1;
       mirror.material.side = DoubleSide;
       mirror.material.toneMapped = false;
     }
     for (const s of [-1, 1]) {
-      const near = s === Math.sign(seatX); // the A pillar next to the driver is the thick one
-      box(near ? 0.075 : 0.05, near ? 0.06 : 0.05, glassLen, dark, s * (halfW - 0.02), (baseY + topY) / 2, midZ, slope); // A pillar
-      box(0.07, 0.5, 0.09, dark, s * halfW, baseY + 0.27, eyeZ - 0.3); // B pillar
-      box(0.06, 0.62, 1.7, slate, s * halfW, baseY - 0.3, eyeZ + 0.05); // door panel
-      box(0.1, 0.04, 1.7, dark, s * halfW, baseY + 0.01, eyeZ + 0.05); // armrest
-      box(0.06, 0.08, 1.8, light, s * halfW, topY + 0.04, eyeZ - 0.6); // roof rail (kept out of the front view)
-      box(0.14, 0.1, 0.22, dark, s * (halfW + 0.2), baseY + 0.06, eyeZ + 0.75); // wing mirror
+      const near = s === Math.sign(seatX); // the A pillar next to the driver is the slightly thicker one
+      const t = near ? 0.036 : 0.028;
+      box(t, t, glassLen, dark, s * (halfW - 0.01), (pillarY0 + topY) / 2, midZ, slope); // A pillar: a slim tube
+      box(0.06, 0.4, 0.08, dark, s * halfW, baseY + 0.2, eyeZ - 0.3); // B pillar (behind the driver)
+      box(0.06, 0.62, 1.7, slate, s * halfW, baseY - 0.33, eyeZ + 0.05); // door panel
+      box(0.1, 0.035, 1.7, dark, s * halfW, baseY - 0.045, eyeZ + 0.05); // armrest
+      box(0.07, 0.05, 0.11, dark, s * (halfW + 0.1), baseY + 0.02, eyeZ + 0.66); // wing mirror
     }
-    box(2 * halfW, 0.03, 0.05, chrome, 0, topY, baseZ); // windscreen header (slim chrome frame)
-    // bonnet: falls away from the cowl instead of a flat slab
-    const bonnetRun = def.length / 2 - 0.1 - topZ;
+    // bonnet: starts just ahead of the dash and falls away steeply, so the road shows right up to the nose
+    const bonnetStart = baseZ + 0.1;
+    const bonnetRun = def.length / 2 - 0.1 - bonnetStart;
     if (bonnetRun > 0.05) {
       box(
         def.width - 0.25, 0.08, bonnetRun / Math.cos(BONNET_FALL), paint,
-        0, baseY - 0.1 - (Math.tan(BONNET_FALL) * bonnetRun) / 2, topZ + bonnetRun / 2, BONNET_FALL,
+        0, baseY - 0.07 - (Math.tan(BONNET_FALL) * bonnetRun) / 2, bonnetStart + bonnetRun / 2, BONNET_FALL,
       );
     }
-    box(2 * halfW - 0.05, 0.45, 0.05, dark, 0, baseY - 0.38, topZ); // cowl
+    box(2 * halfW - 0.05, 0.4, 0.05, dark, 0, baseY - 0.3, baseZ + 0.08); // cowl
     box(2 * halfW, 0.03, 2.4, dark, 0, baseY - 0.6, eyeZ); // floor
     box(0.26, 0.25, 0.9, slate, 0, baseY - 0.45, eyeZ + 0.1); // centre tunnel
     box(0.5, 0.12, 0.5, seat, -seatX, baseY - 0.42, eyeZ - 0.15); // passenger seat
     box(0.5, 0.62, 0.12, seat, -seatX, baseY - 0.1, eyeZ - 0.42);
     box(0.26, 0.16, 0.1, seat, -seatX, baseY + 0.3, eyeZ - 0.42);
 
-    // barely-there windscreen tint + dark band at the top edge
+    // barely-there windscreen tint
     const pane = new Mesh(
-      new PlaneGeometry(2 * halfW - 0.14, glassLen),
-      new MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.06, depthWrite: false, side: DoubleSide }),
+      new PlaneGeometry(2 * halfW - 0.1, glassLen),
+      new MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.05, depthWrite: false, side: DoubleSide }),
     );
-    pane.position.set(0, (baseY + topY) / 2, midZ);
+    pane.position.set(0, (pillarY0 + topY) / 2, midZ);
     pane.rotation.set(-(Math.PI / 2 - slope), Math.PI, 0);
     group.add(pane);
-    const band = new Mesh(
-      new PlaneGeometry(2 * halfW - 0.14, 0.1),
-      new MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.3, depthWrite: false, side: DoubleSide }),
-    );
-    band.position.y = glassLen / 2 - 0.05;
-    pane.add(band);
 
-    // Steering wheel and driver's hands: big and visible in the default view, with the dials showing through its
-    // upper opening. wheelRoot is hidden as a whole in the dashboard camera.
-    const big = def.length > 6; // trucks get a larger, more upright wheel
-    const R = big ? 0.22 : 0.19; // rim radius
-    const tilt = big ? 0.2 : 0.3; // top of the wheel leans away from the driver
-    const hub = new Vector3(seatX, eyeY - (big ? 0.25 : 0.2), eyeZ + 0.42);
+    // Steering wheel and the driver's hands: smaller, thin-rimmed and set low so the road stays visible; the dials
+    // show through its upper opening. wheelRoot is hidden as a whole in the dashboard camera.
+    const big = def.length > 6; // trucks get a slightly larger, more upright wheel
+    const R = big ? 0.15 : 0.135; // rim radius
+    const tilt = big ? 0.3 : 0.42; // top of the wheel leans away from the driver
+    const hub = new Vector3(seatX, eyeY - (big ? 0.345 : 0.315), eyeZ + 0.45);
     const wheelRoot = new Group();
     group.add(wheelRoot);
     const column = new Group();
@@ -174,29 +179,33 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     wheelRoot.add(column);
     wheelSpin = new Group();
     column.add(wheelSpin);
-    wheelSpin.add(new Mesh(new TorusGeometry(R, 0.019, 12, 40), wood));
-    const hubCap = new Mesh(new CylinderGeometry(0.05, 0.05, 0.03, 20).rotateX(Math.PI / 2), chrome);
-    hubCap.position.z = 0.03; // dished away from the driver
+    wheelSpin.add(new Mesh(new TorusGeometry(R, 0.012, 8, 36), wood));
+    const hubCap = new Mesh(new CylinderGeometry(0.04, 0.04, 0.025, 16).rotateX(Math.PI / 2), chrome);
+    hubCap.position.z = 0.025; // dished away from the driver
     wheelSpin.add(hubCap);
-    const horn = new Mesh(new CylinderGeometry(0.034, 0.034, 0.012, 20).rotateX(Math.PI / 2), paint);
-    horn.position.z = 0.012;
+    const horn = new Mesh(new CylinderGeometry(0.027, 0.027, 0.01, 16).rotateX(Math.PI / 2), paint);
+    horn.position.z = 0.01;
     wheelSpin.add(horn);
-    for (const s of [-1, 1]) { // two side spokes rising slightly to the rim
-      const len = R - 0.05;
-      const arm = new Mesh(new BoxGeometry(len, 0.032, 0.014), chrome);
-      arm.position.set(s * (0.05 + len / 2) * Math.cos(12 * DEG), (0.05 + len / 2) * Math.sin(12 * DEG), 0.016);
+    for (const s of [-1, 1]) { // two slim side spokes rising slightly to the rim
+      const len = R - 0.04;
+      const arm = new Mesh(new BoxGeometry(len, 0.022, 0.01), chrome);
+      arm.position.set(s * (0.04 + len / 2) * Math.cos(12 * DEG), (0.04 + len / 2) * Math.sin(12 * DEG), 0.014);
       arm.rotation.z = s * 12 * DEG;
       wheelSpin.add(arm);
     }
-    const down = new Mesh(new BoxGeometry(0.034, R - 0.05, 0.014), chrome);
-    down.position.set(0, -(0.05 + (R - 0.05) / 2), 0.016);
+    const down = new Mesh(new BoxGeometry(0.024, R - 0.04, 0.01), chrome);
+    down.position.set(0, -(0.04 + (R - 0.04) / 2), 0.014);
     wheelSpin.add(down);
 
-    // gloved hands at roughly 9 and 3 o'clock, slid along the rim as the wheel turns, plus forearms to the elbows
+    // Gloved hands, relaxed just below 9 and 3 o'clock, slid along the rim as the wheel turns; the forearms drop away
+    // below the frame. Smaller than before, so they read as a hint of the driver rather than a block of the view.
     const glove = phong(0x1b1c1f, 22), sleeve = phong(0x2b2f36, 12), stitch = phong(0xd6b13a, 30);
-    const WRIST = new Vector3(0.075, 0, -0.016); // wrist point in a hand's local frame (+x = radially outward)
+    const HAND = 0.78; // hand scale
+    const WRIST = new Vector3(0.075 * HAND, 0, -0.016 * HAND); // wrist point in a hand's local frame (+x = radially outward)
+    const GRIP = -6 * DEG; // hands sit just below the horizontal diameter
     const arms = [-1, 1].map((s) => {
       const holder = new Group(); // sits on the rim; local +x points radially outward
+      holder.scale.setScalar(HAND);
       column.add(holder);
       const back = new Mesh(new BoxGeometry(0.06, 0.092, 0.03), glove);
       back.position.set(0.045, 0, -0.016);
@@ -212,14 +221,14 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
       const thumb = new Mesh(new CapsuleGeometry(0.012, 0.04, 4, 8), glove);
       thumb.position.set(0.005, 0.062 * s, -0.03);
       holder.add(thumb);
-      const forearm = new Mesh(new CylinderGeometry(0.036, 0.046, 1, 10), sleeve);
+      const forearm = new Mesh(new CylinderGeometry(0.03, 0.04, 1, 10), sleeve);
       wheelRoot.add(forearm);
-      return { s, holder, forearm, elbow: new Vector3(seatX + s * 0.3, eyeY - 0.52, eyeZ - 0.02) };
+      return { s, holder, forearm, elbow: new Vector3(seatX + s * 0.3, eyeY - 0.56, eyeZ - 0.02) };
     });
     const wrist = new Vector3(), dir = new Vector3();
     placeHands = (wheelAngle) => {
       for (const a of arms) {
-        const phi = (a.s > 0 ? 0 : Math.PI) + wheelAngle * 0.35;
+        const phi = (a.s > 0 ? GRIP : Math.PI - GRIP) + wheelAngle * 0.35;
         a.holder.position.set(Math.cos(phi) * R, Math.sin(phi) * R, 0);
         a.holder.rotation.z = phi;
         // wrist in vehicle space (column-local -> tilt -> hub), then a cylinder from there to the elbow
@@ -297,8 +306,41 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     g.beginPath(); g.arc(cx, cy, 13, 0, TAU); g.fill(); g.stroke();
   };
 
+  // Driver-assist telltales painted over the dials: a green marker on the speedometer at the cruise set speed, the set
+  // speed in the brand label slot, and a lane icon between the dials (green = steering, amber = needs you).
+  const LANE_COLOUR = { active: '#4ce07a', assist: '#4ce07a', override: '#ffbf3a', unavailable: '#ffbf3a', standby: '#7d8590' };
+  const drawAssist = ({ cruiseKmh = 0, cruiseActive = false, lka = 'off' }) => {
+    const { cx, cy } = DIALS[0];
+    if (cruiseKmh > 0) {
+      const colour = cruiseActive ? '#4ce07a' : '#7d8590';
+      g.fillStyle = '#0c0c0e';
+      g.fillRect(cx - 62, cy - 62, 124, 24);
+      g.fillStyle = colour;
+      g.font = 'bold 20px sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('CRUISE ' + Math.round(cruiseKmh), cx, cy - 50);
+      const a = ang(Math.min(1, cruiseKmh / maxKmh)), cos = Math.cos(a), sin = Math.sin(a);
+      g.save();
+      g.translate(cx + cos * (DIAL_R - 20), cy + sin * (DIAL_R - 20));
+      g.rotate(a);
+      g.beginPath(); g.moveTo(10, 0); g.lineTo(-8, -9); g.lineTo(-8, 9); g.closePath();
+      g.fillStyle = colour; g.fill();
+      g.restore();
+    }
+    if (lka !== 'off') {
+      const colour = LANE_COLOUR[lka] || LANE_COLOUR.standby, x = GW / 2, y = GH - 40;
+      g.strokeStyle = colour; g.fillStyle = colour; g.lineWidth = 6; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x - 30, y + 26); g.lineTo(x - 11, y - 34); g.moveTo(x + 30, y + 26); g.lineTo(x + 11, y - 34); g.stroke();
+      g.lineWidth = 4; g.setLineDash([9, 9]);
+      g.beginPath(); g.moveTo(x, y + 26); g.lineTo(x, y - 30); g.stroke();
+      g.setLineDash([]);
+      g.lineCap = 'butt';
+    }
+  };
+
   let sinceDraw = 1, shownKmh = 0, shownRpm = 0.12;
-  group.userData.update = (state, throttle, dt) => {
+  group.userData.update = (state, throttle, dt, assist = null) => {
     if (isQuad) wheelSpin.rotation.y = state.ss;
     else {
       wheelSpin.rotation.z = -state.ss * 3.2;
@@ -328,6 +370,7 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     g.fillStyle = '#ffcf5a';
     g.font = 'bold 30px monospace';
     g.fillText(state.v < -0.5 ? 'R' : Math.abs(state.v) < 0.5 ? 'N' : 'D' + (gear + 1), DIALS[1].cx, DIALS[1].cy + 94);
+    if (assist) drawAssist(assist);
     gaugeTex.needsUpdate = true;
     if (navTex) navTex.needsUpdate = true;
   };
