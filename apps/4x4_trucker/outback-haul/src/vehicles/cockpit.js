@@ -29,7 +29,7 @@ const DASH_SLOPE = Math.atan2(0.05, 0.5);
 
 /** Main centre display and the wide digital gauge cluster. */
 const NAV_W = 1280, NAV_H = 384;
-const INTERIOR_STRETCH = 1.12;
+const INTERIOR_STRETCH = 1.02;
 const NAV_MAP_SIZE = 320;
 const CLUSTER_W = 0.43, CLUSTER_H = 0.145;
 
@@ -92,6 +92,7 @@ export function createCockpit(def, navDraw, mirrorTexture) {
 
   let wheelSpin; // the part of the steering wheel/handlebar that rotates
   let placeHands = () => {}; // positions the driver's hands and forearms (cars only)
+  const wheelControlIndicators = {};
   if (isQuad) {
     wheelSpin = new Group();
     wheelSpin.position.set(0, eyeY - 0.2, eyeZ + 0.42);
@@ -104,9 +105,9 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     }
     screen(0, eyeY - 0.12, eyeZ + 0.5, 0.275, 0.11, gaugeTex);
   } else {
-    const baseZ = eyeZ + 0.95; // base of the windscreen
-    const topZ = eyeZ + 1.0; // the windscreen's upper rim, in view like a real car's
-    const topY = eyeY + 0.4;
+    const baseZ = eyeZ + 0.94; // lower edge of the windscreen
+    const topZ = eyeZ + 1.04; // push the header toward the roofline, away from the driver's sightline
+    const topY = eyeY + 0.57;
     const midZ = (topZ + baseZ) / 2;
     const pillarY0 = baseY - 0.14; // the pillars start inside the cowl, so they never float above the dash line
     const slope = Math.atan2(topY - pillarY0, topZ - baseZ);
@@ -202,24 +203,50 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     shifterCap.position.set(0.10, baseY - 0.30, eyeZ + 0.47);
     group.add(shifterCap);
 
-    // Door cards, padded arm rests, speaker grilles and side mirrors.
+    // Slim door tops and side mirrors. Keep the side glass open: the door trim should frame the view,
+    // not read as tall cage bars in first-person mode.
+    const sideMirrors = [];
     for (const side of [-1, 1]) {
-      const x = side * halfW;
-      box(0.065, 0.70, 1.78, slate, x, baseY - 0.34, eyeZ + 0.02);
-      box(0.105, 0.048, 1.58, dark, x, baseY - 0.06, eyeZ + 0.03);
-      box(0.095, 0.028, 0.18, chrome, x + side * 0.025, baseY - 0.12, eyeZ + 0.46);
-      box(0.025, 0.14, 0.012, gloss, x - side * 0.025, baseY - 0.30, eyeZ + 0.40);
-      // A small speaker grille low on each door.
-      for (let j = 0; j < 5; j++) box(0.012, 0.008, 0.34, fasciaDark, x - side * 0.038, baseY - 0.49 + j * 0.018, eyeZ - 0.48);
-      // Wing mirror housing and its dark reflective face.
-      const mx = side * (halfW + 0.16), my = baseY - 0.005, mz = eyeZ + 0.66;
-      box(0.12, 0.045, 0.10, dark, side * (halfW + 0.06), my - 0.03, mz - 0.03);
-      box(0.20, 0.13, 0.075, gloss, mx, my, mz + 0.02);
-      const mirrorGlass = new Mesh(new PlaneGeometry(0.17, 0.095), new MeshBasicMaterial({ color: 0x53616b, side: DoubleSide, toneMapped: false }));
-      mirrorGlass.position.set(mx, my, mz - 0.022);
-      mirrorGlass.rotation.y = side * -0.12;
+      const x = side * (halfW + 0.035);
+      box(0.038, 0.56, 1.48, slate, x, baseY - 0.37, eyeZ - 0.01);
+      box(0.052, 0.034, 1.36, dark, x, baseY - 0.085, eyeZ + 0.02);
+      box(0.055, 0.022, 0.17, chrome, x + side * 0.018, baseY - 0.15, eyeZ + 0.42);
+      box(0.018, 0.11, 0.012, gloss, x - side * 0.018, baseY - 0.32, eyeZ + 0.37);
+      // Subtle speaker detail low on the door card.
+      for (let j = 0; j < 4; j++) box(0.009, 0.006, 0.26, fasciaDark, x - side * 0.024, baseY - 0.50 + j * 0.016, eyeZ - 0.43);
+
+      // A real SUV-style wing mirror: short swept mount, softly rounded housing and a separate glass face.
+      // It sits high and far outboard, close to the A-pillar, instead of floating in the middle of the side window.
+      const mx = side * (halfW + 0.27);
+      const my = eyeY + 0.10;
+      const mz = eyeZ + 0.98;
+      const mountStart = new Vector3(side * (halfW + 0.015), my - 0.045, mz - 0.12);
+      const mountEnd = new Vector3(mx - side * 0.045, my - 0.005, mz - 0.045);
+      const mirrorMount = bar(0.026, mountStart, mountEnd, dark);
+      mirrorMount.name = `cockpit-wing-mirror-mount-${side}`;
+
+      const mirrorShell = new Mesh(new SphereGeometry(1, 22, 14), gloss);
+      mirrorShell.scale.set(0.135, 0.075, 0.064);
+      mirrorShell.position.set(mx, my, mz);
+      mirrorShell.name = `cockpit-wing-mirror-housing-${side}`;
+      group.add(mirrorShell);
+      const mirrorGlass = new Mesh(
+        new PlaneGeometry(0.176, 0.092),
+        new MeshBasicMaterial({ color: 0x667782, side: DoubleSide, toneMapped: false }),
+      );
+      mirrorGlass.position.set(mx, my, mz - 0.068);
+      mirrorGlass.rotation.y = side * 0.22;
+      mirrorGlass.name = `cockpit-wing-mirror-glass-${side}`;
       group.add(mirrorGlass);
+      // Fine inner rim catches light and makes the glass read as inset rather than painted on.
+      const mirrorRim = new Mesh(new TorusGeometry(0.045, 0.0035, 5, 28), chrome);
+      mirrorRim.scale.set(1.95, 1.0, 0.32);
+      mirrorRim.position.set(mx, my, mz - 0.071);
+      mirrorRim.rotation.y = side * 0.22;
+      group.add(mirrorRim);
+      sideMirrors.push({ mount: mirrorMount, housing: mirrorShell, glass: mirrorGlass, rim: mirrorRim });
     }
+    group.userData.sideMirrors = sideMirrors;
 
     // Rear-view mirror on a short, dark mount.
     const mirrorY = eyeY + 0.27, mirrorZ = eyeZ + 0.80;
@@ -232,17 +259,23 @@ export function createCockpit(def, navDraw, mirrorTexture) {
       mirror.material.toneMapped = false;
     }
 
-    // A-pillars have the light upholstered trim visible in the reference photo.
+    // Slim, upholstered A-pillars. A narrow black seal on the glass edge gives the realistic layered trim
+    // from the reference without the heavy diagonal roof braces that made the earlier cabin feel cage-like.
     for (const side of [-1, 1]) {
       const near = side === Math.sign(seatX);
-      const t = near ? 0.075 : 0.064;
-      const foot = new Vector3(side * (halfW - 0.01), pillarY0, baseZ);
-      const crown = new Vector3(side * (halfW + 0.20), topY, topZ);
-      bar(t, foot, crown, light);
-      bar(0.055, crown, new Vector3(side * (halfW + 0.26), topY - 0.04, eyeZ + 0.1), dark);
+      const t = near ? 0.052 : 0.043;
+      const foot = new Vector3(side * (halfW + 0.005), pillarY0, baseZ);
+      const crown = new Vector3(side * (halfW + 0.19), topY, topZ);
+      const pillar = bar(t, foot, crown, light);
+      pillar.name = `cockpit-a-pillar-${side}`;
+      const sealFoot = new Vector3(foot.x - side * 0.027, pillarY0 + 0.012, baseZ - 0.012);
+      const sealCrown = new Vector3(crown.x - side * 0.027, topY - 0.008, topZ - 0.012);
+      const seal = bar(0.012, sealFoot, sealCrown, gloss);
+      seal.name = `cockpit-a-pillar-seal-${side}`;
     }
-    // Pale windscreen header and light tint, as a subtle frame rather than a roof blocking the view.
-    box(2 * (halfW + 0.2), 0.035, 0.055, light, 0, topY, topZ);
+    // Thin dark roof/header edge; keep it close to the top of the frame instead of a broad crossbar.
+    const header = box(2 * (halfW + 0.19), 0.018, 0.035, fasciaDark, 0, topY + 0.006, topZ);
+    header.name = 'cockpit-windscreen-header';
 
     // Steering wheel: larger, leather-wrapped three-spoke design with a satin hub and multifunction buttons.
     const big = def.length > 6;
@@ -269,22 +302,123 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     const emblem = new Mesh(new TorusGeometry(0.034, 0.0035, 6, 24), chrome);
     emblem.position.z = 0.068;
     wheelSpin.add(emblem);
-    // Three sculpted spokes.
+    // Three sculpted spokes and two clearly marked multifunction control pads.
+    // The left pad mirrors the cruise-control functions already available in the game;
+    // the right pad carries the lane-assist toggle. The small LEDs follow the live assist state.
+    const makeWheelControlTexture = (kind) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 384;
+      const c = canvas.getContext('2d');
+      const rounded = (x, y, w, h, r) => {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.arcTo(x + w, y, x + w, y + h, r);
+        c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r);
+        c.arcTo(x, y, x + w, y, r);
+        c.closePath();
+      };
+      const bg = c.createLinearGradient(0, 0, 0, 384);
+      bg.addColorStop(0, '#303840');
+      bg.addColorStop(0.48, '#151a20');
+      bg.addColorStop(1, '#090c10');
+      c.fillStyle = bg;
+      c.fillRect(0, 0, 512, 384);
+      c.strokeStyle = '#aab3ba';
+      c.lineWidth = 7;
+      rounded(8, 8, 496, 368, 30);
+      c.stroke();
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = '#dce5eb';
+      c.font = 'bold 43px Arial, sans-serif';
+      c.fillText(kind === 'cruise' ? 'CRUISE' : 'LANE ASSIST', 256, 76);
+      c.strokeStyle = '#46525c';
+      c.lineWidth = 3;
+      c.beginPath(); c.moveTo(42, 122); c.lineTo(470, 122); c.stroke();
+
+      if (kind === 'cruise') {
+        const cells = [
+          { x: 34, w: 130, label: '−', size: 78 },
+          { x: 191, w: 130, label: 'SET', size: 43 },
+          { x: 348, w: 130, label: '+', size: 78 },
+        ];
+        for (const cell of cells) {
+          rounded(cell.x, 155, cell.w, 185, 22);
+          c.fillStyle = '#222a32'; c.fill();
+          c.strokeStyle = '#596773'; c.lineWidth = 4; c.stroke();
+          c.fillStyle = cell.label === 'SET' ? '#8fd8f4' : '#edf3f7';
+          c.font = `bold ${cell.size}px Arial, sans-serif`;
+          c.fillText(cell.label, cell.x + cell.w / 2, 245);
+        }
+      } else {
+        // Lane-centering pictogram: a small vehicle between converging lane lines.
+        c.strokeStyle = '#8fd8f4';
+        c.lineWidth = 15;
+        c.lineCap = 'round';
+        c.beginPath(); c.moveTo(145, 320); c.lineTo(190, 155); c.stroke();
+        c.beginPath(); c.moveTo(367, 320); c.lineTo(322, 155); c.stroke();
+        rounded(207, 228, 98, 78, 18);
+        c.fillStyle = '#dce5eb'; c.fill();
+        c.strokeStyle = '#111820'; c.lineWidth = 6; c.stroke();
+        c.fillStyle = '#8fd8f4';
+        c.fillRect(224, 243, 64, 14);
+        c.fillStyle = '#aab7c0';
+        c.font = '600 25px Arial, sans-serif';
+        c.fillText('STEERING ASSIST', 256, 350);
+      }
+      const texture = new CanvasTexture(canvas);
+      texture.colorSpace = SRGBColorSpace;
+      texture.anisotropy = 4;
+      texture.needsUpdate = true;
+      return texture;
+    };
+
     for (const side of [-1, 1]) {
       const arm = new Mesh(new BoxGeometry(R * 0.56, 0.032, 0.025), chrome);
       arm.position.set(side * R * 0.34, 0.045, 0.018);
       arm.rotation.z = side * 13 * DEG;
       wheelSpin.add(arm);
-      const buttonPad = new Mesh(new BoxGeometry(0.085, 0.052, 0.018), gloss);
-      buttonPad.position.set(side * R * 0.64, 0.045, 0.035);
-      buttonPad.rotation.z = side * 13 * DEG;
-      wheelSpin.add(buttonPad);
-      for (let k = 0; k < 3; k++) {
-        const key = new Mesh(new BoxGeometry(0.012, 0.006, 0.004), light);
-        key.position.set(side * R * 0.64, 0.03 + k * 0.014, 0.047);
-        wheelSpin.add(key);
-      }
+
+      const kind = side < 0 ? 'cruise' : 'laneAssist';
+      const controlPad = new Group();
+      controlPad.position.set(side * R * 0.64, 0.045, 0);
+      controlPad.rotation.z = side * 13 * DEG;
+      controlPad.userData.control = kind;
+      wheelSpin.add(controlPad);
+
+      const pad = new Mesh(new BoxGeometry(0.096, 0.074, 0.018), gloss);
+      pad.position.z = 0.035;
+      pad.userData.control = kind;
+      controlPad.add(pad);
+
+      const faceMaterial = new MeshBasicMaterial({
+        map: makeWheelControlTexture(kind), toneMapped: false, side: DoubleSide,
+      });
+      // Keep a textured face on both sides of the pad so the labels remain readable
+      // regardless of the vehicle definition's steering-wheel orientation.
+      const face = new Mesh(new PlaneGeometry(0.091, 0.069), faceMaterial);
+      face.position.z = 0.045;
+      face.userData.control = kind;
+      controlPad.add(face);
+      const nearFace = new Mesh(new PlaneGeometry(0.091, 0.069), faceMaterial);
+      nearFace.position.z = 0.025;
+      nearFace.userData.control = kind;
+      controlPad.add(nearFace);
+
+      const led = new Mesh(
+        new SphereGeometry(0.006, 10, 8),
+        new MeshBasicMaterial({ color: 0x39434b, toneMapped: false }),
+      );
+      led.position.set(side * 0.034, 0.028, 0.052);
+      controlPad.add(led);
+      wheelControlIndicators[kind] = led;
     }
+    group.userData.wheelControls = {
+      cruise: wheelSpin.children.find((child) => child.userData.control === 'cruise'),
+      laneAssist: wheelSpin.children.find((child) => child.userData.control === 'laneAssist'),
+    };
     const down = new Mesh(new BoxGeometry(0.045, R * 0.54, 0.025), chrome);
     down.position.set(0, -R * 0.46, 0.018);
     wheelSpin.add(down);
@@ -465,6 +599,16 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     else {
       wheelSpin.rotation.z = -state.ss * 3.2;
       placeHands(wheelSpin.rotation.z);
+      if (wheelControlIndicators.cruise) {
+        const cruiseColor = assist?.cruiseActive ? 0x55e58d : assist?.cruiseOn ? 0xf0bd58 : 0x39434b;
+        wheelControlIndicators.cruise.material.color.setHex(cruiseColor);
+      }
+      if (wheelControlIndicators.laneAssist) {
+        const laneColor = assist?.lka === 'active' ? 0x55e58d
+          : assist?.lka === 'override' || assist?.lka === 'unavailable' ? 0xf0bd58
+            : assist?.lkaOn ? 0x68bfe8 : 0x39434b;
+        wheelControlIndicators.laneAssist.material.color.setHex(laneColor);
+      }
     }
     sinceDraw += dt;
     if (sinceDraw < 0.033) return; // redraw the gauges at ~30 fps

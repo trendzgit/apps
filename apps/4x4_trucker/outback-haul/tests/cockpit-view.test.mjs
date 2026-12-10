@@ -46,3 +46,35 @@ test('the steering wheel and hands stay in the lower part of the frame', () => {
     assert.ok(m.top > 0.6, `${def.name}: the wheel reaches up to ${(m.top * 100).toFixed(0)} % from the top of the frame`);
   }
 });
+
+test('the steering wheel exposes marked cruise-control and lane-assist pads', () => {
+  for (const def of cars) {
+    const group = createCockpit(def, null, dummyTexture());
+    const controls = group.userData.wheelControls;
+    assert.ok(controls?.cruise, `${def.name}: cruise-control pad is present`);
+    assert.ok(controls?.laneAssist, `${def.name}: lane-assist pad is present`);
+    assert.equal(controls.cruise.userData.control, 'cruise');
+    assert.equal(controls.laneAssist.userData.control, 'laneAssist');
+    assert.ok(controls.cruise.children.some((child) => child.userData.control === 'cruise'));
+    assert.ok(controls.laneAssist.children.some((child) => child.userData.control === 'laneAssist'));
+  }
+});
+
+
+test('SUV cockpit keeps slim A-pillars and mirrors near the outer windshield corners', () => {
+  for (const def of cars) {
+    const group = createCockpit(def, null, dummyTexture());
+    for (const side of [-1, 1]) {
+      const pillar = group.getObjectByName(`cockpit-a-pillar-${side}`);
+      assert.ok(pillar, `${def.name}: ${side} A-pillar is present`);
+      assert.ok(pillar.geometry.parameters.width <= 0.055, `${def.name}: A-pillar remains visually slim`);
+    }
+    const mirrors = group.userData.sideMirrors;
+    assert.equal(mirrors?.length, 2, `${def.name}: both wing mirrors are present`);
+    for (const mirror of mirrors) {
+      assert.ok(mirror.housing.position.z > def.eye[1] + 0.8, `${def.name}: mirror sits near the windshield corners`);
+      assert.ok(mirror.glass.position.y > def.eye[0] - 0.05, `${def.name}: mirror is not buried low in the door`);
+    }
+    assert.ok(group.getObjectByName('cockpit-windscreen-header'));
+  }
+});

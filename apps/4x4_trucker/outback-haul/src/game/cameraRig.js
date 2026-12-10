@@ -1,4 +1,4 @@
-import { Group, Vector3, Quaternion, Euler, PerspectiveCamera, WebGLRenderTarget } from 'three';
+import { Group, Vector2, Vector3, Quaternion, Euler, PerspectiveCamera, WebGLRenderTarget, Raycaster } from 'three';
 import { LOW_QUALITY } from '../config.js';
 import { COCKPIT_LAYER } from '../vehicles/cockpit.js';
 import { clamp } from '../util/math.js';
@@ -40,6 +40,11 @@ export class CameraRig {
     this.shake = 0;
     this.look = { yaw: 0, pitch: 0 };
     this.drag = { on: false, id: 0, x: 0, y: 0 };
+    this.wheelControlRaycaster = new Raycaster();
+    this.wheelControlRaycaster.layers.set(COCKPIT_LAYER);
+    this.wheelControlPointer = new Vector2();
+    this.wheelControls = null;
+    this.onWheelControl = null;
     this.smooth = { y: 0, pitch: 0 };
     this.onFoot = false;
     this.footYaw = 0;
@@ -82,6 +87,35 @@ export class CameraRig {
 
     const dom = stage.renderer.domElement;
     dom.addEventListener('pointerdown', (e) => {
+      // The wheel's button pads are real raycast targets in cockpit view. Clicking their
+      // textured faces invokes the same assist actions as the existing HUD/keyboard controls.
+      if (!this.onFoot && this.mode === 2 && this.wheelControls) {
+        const rect = dom.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          this.wheelControlPointer.set(
+            ((e.clientX - rect.left) / rect.width) * 2 - 1,
+            -((e.clientY - rect.top) / rect.height) * 2 + 1,
+          );
+          this.anchor.updateMatrixWorld(true);
+          this.cockpitCamera.updateMatrixWorld(true);
+          this.wheelControlRaycaster.setFromCamera(this.wheelControlPointer, this.cockpitCamera);
+          const targets = [this.wheelControls.cruise, this.wheelControls.laneAssist].filter(Boolean);
+          const hit = this.wheelControlRaycaster.intersectObjects(targets, true)
+            .find((item) => item.object.userData.control);
+          if (hit) {
+            let action = hit.object.userData.control;
+            if (action === 'cruise' && hit.uv) {
+              action = hit.uv.x < 0.34 ? 'cruiseDown' : hit.uv.x > 0.66 ? 'cruiseUp' : 'toggleCruise';
+            } else if (action === 'laneAssist') {
+              action = 'toggleLane';
+            }
+            this.onWheelControl?.(action);
+            this.drag.on = false;
+            e.preventDefault();
+            return;
+          }
+        }
+      }
       this.drag.on = true;
       this.drag.id = e.pointerId;
       this.drag.x = e.clientX;
@@ -330,6 +364,7 @@ export class CameraRig {
       visual.group.traverse((o) => { if (o.isMesh && !o.userData.hidden) o.visible = !inside; });
     }
     if (mode > 1 && visual.cockpit) {
+      this.wheelControls = visual.cockpit.userData.wheelControls || null;
       visual.cockpit.userData.update(state, throttle, dt, assist);
       if (visual.cockpit.userData.wheelRoot) visual.cockpit.userData.wheelRoot.visible = mode === 2;
     }
