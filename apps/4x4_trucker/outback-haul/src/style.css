@@ -25,7 +25,6 @@ button:active,button.on{background:var(--ochre);color:#2a1a0c}
 body.cp .pad button{width:56px;height:56px;font-size:22px;opacity:.35}
 body.cp .side button{opacity:.5}
 body.cp #mm:not(.big){display:none}
-/* body.cp #mm:not(.big){width:156px;height:156px;top:calc(96px + env(safe-area-inset-top));opacity:.94} */
 body.cp #interact{left:auto;right:calc(158px + env(safe-area-inset-right));transform:none;bottom:calc(30px + env(safe-area-inset-bottom))}
 
 /* ---- driver assist: cruise control + lane assist ---- */

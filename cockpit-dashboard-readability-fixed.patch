@@ -1,0 +1,152 @@
+diff --git a/apps/4x4_trucker/outback-haul/src/game/minimap.js b/apps/4x4_trucker/outback-haul/src/game/minimap.js
+index 9bec480..29db6be 100644
+--- a/apps/4x4_trucker/outback-haul/src/game/minimap.js
++++ b/apps/4x4_trucker/outback-haul/src/game/minimap.js
+@@ -2,7 +2,7 @@ import { $ } from '../util/dom.js';
+ 
+ const IMG = 256; // resolution of the cached map image (px)
+ const VIEW = 256; // HUD canvas size
+-const NAV = 384; // higher-resolution square canvas used by the in-car navigation display
++const NAV = 512; // high-resolution square canvas for the larger in-dash navigation display
+ 
+ /** Render a map's top-down overview into `canvas` (also used for the map-select thumbnails). */
+ export function renderMapImage(map, canvas, px = IMG) {
+@@ -55,7 +55,7 @@ export class Minimap {
+     // The dashboard gets its own square canvas: no circular clipping or stretched HUD texture.
+     this.drawCanvas(this.navCtx, state, job, {
+       size: NAV,
+-      range: 270,
++      range: 190,
+       circular: false,
+     });
+   }
+@@ -82,11 +82,13 @@ export class Minimap {
+     ctx.drawImage(this.base, 0, 0);
+ 
+     // Roads: the baked terrain colours make them hard to pick out, so trace them in a light line with a dark edge.
+-    const routes = map.laneGuide?.routes;
++    // Include scenic/off-road routes as well as roads used by driver-assist. River & Ridge is not
++    // part of the lane-assist graph, but it must still be visible on the in-dash navigation map.
++    const routes = map.minimapRoutes || map.laneGuide?.routes;
+     if (routes) {
+       ctx.lineJoin = 'round';
+       ctx.lineCap = 'round';
+-      for (const [width, colour] of [[7.5 / k, '#2a1a0c'], [4.2 / k, '#f6e7b8']]) {
++      for (const [width, colour] of [[9.5 / k, '#202321'], [5.2 / k, '#f1e1b4']]) {
+         ctx.lineWidth = width;
+         ctx.strokeStyle = colour;
+         for (const { pts } of routes) {
+diff --git a/apps/4x4_trucker/outback-haul/src/maps/farmland.js b/apps/4x4_trucker/outback-haul/src/maps/farmland.js
+index 024841a..f6b9846 100644
+--- a/apps/4x4_trucker/outback-haul/src/maps/farmland.js
++++ b/apps/4x4_trucker/outback-haul/src/maps/farmland.js
+@@ -13,7 +13,7 @@ import {
+   RIVER_RIDGE_ROUTE, FORD_Z, RIVER_Z_MIN, RIVER_Z_MAX, RIVER_HALF_WIDTH,
+   buildRiverRidge, riverRidgeHeight, riverRidgeMinimapColor,
+   riverRidgeTrailDistance, riverRidgeWaterAt, riverRidgeRiverDistance, riverRidgeRouteClear,
+-  riverRidgeCenterX, riverRidgeWaterHeight,
++  riverRidgeCenterX, riverRidgeWaterHeight, TRAIL_POINTS,
+ } from './builders/riverRidge.js';
+ 
+ /**
+@@ -150,6 +150,11 @@ export default {
+   surfaceAt,
+   minimapColor,
+   laneGuide: LANE_GUIDE,
++  // Draw both the farm-road network and the separate scenic River & Ridge trail on the map display.
++  minimapRoutes: [
++    ...LANE_GUIDE.routes,
++    { pts: TRAIL_POINTS.map(([x, z]) => ({ x, z })) },
++  ],
+ 
+   build({ group, colliders, low, physics }) {
+     const rng = makeRng(21);
+diff --git a/apps/4x4_trucker/outback-haul/src/maps/mapTypes.js b/apps/4x4_trucker/outback-haul/src/maps/mapTypes.js
+index aad67cc..67dbad1 100644
+--- a/apps/4x4_trucker/outback-haul/src/maps/mapTypes.js
++++ b/apps/4x4_trucker/outback-haul/src/maps/mapTypes.js
+@@ -38,6 +38,7 @@
+  * @property {(x:number,z:number)=>number} surfaceAt    index into `surfaces`
+  * @property {{probe:(x:number,z:number,h:number,lookahead?:number)=>Object|null}} [laneGuide]  road guidance for lane keeping
+  *     and the cruise curve limiter (engine/laneGuide.js); omit and the lane assist reports "no road data"
++ * @property {{pts:{x:number,z:number}[]}[]} [minimapRoutes] optional visible route overlays for scenic roads not in laneGuide
+  * @property {(x:number,z:number)=>number[]} minimapColor  [r,g,b] 0..255 (also used for the select-screen preview)
+  * @property {(ctx:{group:import('three').Group, colliders:import('../engine/colliders.js').ColliderGrid, low:boolean})=>{update?:(dt:number, env:{night:number})=>void}|void} build
+  *     create scenery inside ctx.group (it is removed + disposed automatically on map change)
+diff --git a/apps/4x4_trucker/outback-haul/src/vehicles/cockpit.js b/apps/4x4_trucker/outback-haul/src/vehicles/cockpit.js
+index fec8971..5497bbf 100644
+--- a/apps/4x4_trucker/outback-haul/src/vehicles/cockpit.js
++++ b/apps/4x4_trucker/outback-haul/src/vehicles/cockpit.js
+@@ -102,28 +102,42 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
+   } else {
+     const baseZ = eyeZ + 0.95; // base of the windscreen
+     const topZ = eyeZ + 1.2;
+-    const topY = eyeY + 0.6; // bring the upper windshield rim into view without crowding the road
+-    const midZ = (topZ + baseZ) / 2;
++    // Keep the roof header safely inside a 16:9 laptop frame, not just ultrawide/mobile aspect ratios.
++    const topY = eyeY + 0.48;
+     const pillarY0 = baseY - 0.14; // the pillars start inside the cowl, so they never float above the dash line
+-    const slope = Math.atan2(topY - pillarY0, topZ - baseZ);
+-    const glassLen = Math.hypot(topY - pillarY0, topZ - baseZ);
+ 
+     box(2 * halfW - 0.05, 0.1, 0.5, dark, 0, baseY - 0.05, eyeZ + 0.78, DASH_SLOPE); // dash top: a thin, low, sloped shell
+-    // Upper windshield rim: ties the A-pillars together and makes the taller cockpit frame visible.
+-    box(2 * (halfW + 0.18), 0.055, 0.065, dark, 0, topY, topZ);
++    // Wider upper windshield header, tied directly into both A-pillars.
++    box(2 * (halfW + 0.18), 0.075, 0.09, dark, 0, topY, topZ);
++    // A fuller lower dash fascia gives the map display a real integrated dashboard to sit in.
++    box(2 * halfW - 0.08, 0.22, 0.16, slate, 0, baseY - 0.12, eyeZ + 0.68);
+     box(2 * halfW - 0.3, 0.01, 0.025, paint, 0, baseY - 0.004, eyeZ + 0.58); // body-colour trim strip
+     // Instrument cluster: a small hooded display right behind the wheel, seen through its upper opening.
+     const clusterY = eyeY - 0.385, clusterZ = eyeZ + 0.74;
+     box(CLUSTER_W + 0.03, CLUSTER_H + 0.03, 0.05, dark, seatX, clusterY, clusterZ + 0.04); // housing
+     box(CLUSTER_W + 0.03, 0.012, 0.09, dark, seatX, clusterY + CLUSTER_H / 2 + 0.018, clusterZ + 0.0, -0.25); // brow
+     screen(seatX, clusterY, clusterZ, CLUSTER_W, CLUSTER_H, gaugeTex);
+-    // Square in-dash navigation display, sized to read clearly without covering the windscreen.
+-    const navX = 0.14, navY = baseY + 0.045, navZ = eyeZ + 0.9;
+-    box(0.32, 0.32, 0.05, dark, navX, navY, navZ); // substantial bezel around the square map
+-    screen(navX, navY, navZ - 0.03, 0.265, 0.265, navTex, 0.3);
+-    // Rear-view mirror: retain the original compact size and placement.
+-    const mirrorY = eyeY + 0.42, mirrorZ = baseZ + 0.05;
+-    box(0.025, topY - mirrorY, 0.025, dark, 0, (topY + mirrorY) / 2, mirrorZ + 0.01); // stalk up out of frame
++    // Proper square navigation unit. Housing and glass share the same tilt/yaw so the bezel cannot mask the map.
++    const navX = 0.14, navY = baseY + 0.22, navZ = eyeZ + 1.08;
++    const navTilt = Math.atan2(eyeY - navY, navZ - eyeZ);
++    const navYaw = Math.PI + Math.atan2(navX - seatX, navZ - eyeZ);
++    const navUnit = new Group();
++    navUnit.position.set(navX, navY, navZ);
++    navUnit.rotation.set(-navTilt, navYaw, 0);
++    navUnit.add(new Mesh(new BoxGeometry(0.5, 0.5, 0.075), black));
++    const navFace = new Mesh(
++      new PlaneGeometry(0.42, 0.42),
++      new MeshBasicMaterial({ map: navTex, toneMapped: false, side: DoubleSide }),
++    );
++    navFace.position.z = 0.039; // just in front of the housing's face, with no z-fighting
++    navUnit.add(navFace);
++    group.add(navUnit);
++
++    // Compact rear-view mirror: original mirror and reflection dimensions are deliberately preserved.
++    const mirrorY = eyeY + 0.31, mirrorZ = baseZ + 0.1;
++    const mirrorStalkLength = Math.hypot(topY - mirrorY, topZ - mirrorZ);
++    const mirrorStalkAngle = Math.atan2(topZ - mirrorZ, topY - mirrorY);
++    box(0.025, mirrorStalkLength, 0.025, dark, 0, (topY + mirrorY) / 2, (topZ + mirrorZ) / 2, mirrorStalkAngle);
+     box(0.18, 0.066, 0.025, dark, 0, mirrorY, mirrorZ + 0.01); // mirror housing
+     if (mirrorTexture) {
+       // 0.16 x 0.06 matches the 256 x 96 render target, so the reflection is not stretched
+@@ -162,14 +176,8 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
+     box(0.5, 0.62, 0.12, seat, -seatX, baseY - 0.1, eyeZ - 0.42);
+     box(0.26, 0.16, 0.1, seat, -seatX, baseY + 0.3, eyeZ - 0.42);
+ 
+-    // barely-there windscreen tint
+-    const pane = new Mesh(
+-      new PlaneGeometry(2 * halfW - 0.1, glassLen),
+-      new MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.05, depthWrite: false, side: DoubleSide }),
+-    );
+-    pane.position.set(0, (pillarY0 + topY) / 2, midZ);
+-    pane.rotation.set(-(Math.PI / 2 - slope), Math.PI, 0);
+-    group.add(pane);
++    // No full-surface translucent pane: the old low-opacity plane produced a visible rectangular tint
++    // across bright skies. The open windscreen frame stays clean and unobstructed.
+ 
+     // Steering wheel and the driver's hands: smaller, thin-rimmed and set low so the road stays visible; the dials
+     // show through its upper opening. wheelRoot is hidden as a whole in the dashboard camera.

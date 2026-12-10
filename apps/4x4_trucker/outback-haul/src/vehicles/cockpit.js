@@ -25,9 +25,14 @@ export const COCKPIT_LAYER = 1;
  */
 const DASH_DROP = 0.53;
 /** Bonnet slope (rad). A bonnet that falls away from the cowl keeps the road visible; a flat slab did not. */
-const BONNET_FALL = 30 * DEG;
+const BONNET_FALL = 17 * DEG;
 /** The dash top slopes down 5 cm over its 50 cm depth, so its far edge (which sets the visible silhouette) is low. */
 const DASH_SLOPE = Math.atan2(0.05, 0.5);
+
+/** Dashboard screen size (m, square) and how much taller the whole interior is stretched about the driver's eye line. */
+const NAV_SIZE = 0.22;
+const INTERIOR_STRETCH = 1.16;
+const NAV_PX = 512;
 
 /** Compact instrument cluster plane (aspect 2.5 matches the gauge canvas). */
 const CLUSTER_W = 0.32, CLUSTER_H = 0.128;
@@ -38,16 +43,16 @@ const CLUSTER_W = 0.32, CLUSTER_H = 0.128;
  * lane-assist indicators), a nav screen showing the minimap and (optionally) a rear-view mirror.
  *
  * @param def            vehicle definition
- * @param minimapCanvas  the HUD minimap canvas (shown on the nav screen)
+ * @param navDraw  (ctx, size) => void that paints the map for the dashboard screen, or null
  * @param mirrorTexture  render-target texture for the rear-view mirror, or null (low quality)
  * @returns Group with userData.update(state, throttle, dt, assist) and userData.wheelRoot
  */
-export function createCockpit(def, minimapCanvas, mirrorTexture) {
+export function createCockpit(def, navDraw, mirrorTexture) {
   const group = new Group();
   const [eyeY, eyeZ] = def.eye;
   const isQuad = !!def.quad;
   const seatX = isQuad ? 0 : -0.36; // driver's lateral offset
-  const dark = phong(0x24262a, 25), slate = phong(0x363a40, 25);
+  const dark = phong(0x24262a, 25), slate = phong(0x363a40, 25), light = phong(0x8d8b85, 5);
   const seat = phong(0x23252a, 5), black = phong(0x0d0d0f, 70), paint = phong(def.color, 80);
   const chrome = phong(0xd0d4d8, 120, { metalness: 0.95, roughness: 0.2 }); // picks up the scene's environment map
   const wood = new MeshStandardMaterial({ color: 0x6a4426, roughness: 0.42, metalness: 0.0 });
@@ -72,7 +77,12 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
   faceCanvas.width = GW;
   faceCanvas.height = GH;
   const gaugeTex = new CanvasTexture(gaugeCanvas);
-  const navTex = minimapCanvas ? new CanvasTexture(minimapCanvas) : null;
+  // Dashboard screen (CarPlay / Android Auto style): a square display with its own readable map
+  const navCanvas = document.createElement('canvas');
+  navCanvas.width = navCanvas.height = NAV_PX;
+  const mapCanvas = document.createElement('canvas');
+  mapCanvas.width = mapCanvas.height = NAV_PX - 28;
+  const navTex = navDraw ? new CanvasTexture(navCanvas) : null;
   for (const t of [gaugeTex, navTex]) {
     if (!t) continue;
     t.colorSpace = SRGBColorSpace; // canvases hold sRGB colours
@@ -103,61 +113,57 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     screen(0, eyeY - 0.12, eyeZ + 0.5, 0.275, 0.11, gaugeTex);
   } else {
     const baseZ = eyeZ + 0.95; // base of the windscreen
-    const topZ = eyeZ + 1.2;
-    // Keep the roof header safely inside a 16:9 laptop frame, not just ultrawide/mobile aspect ratios.
-    const topY = eyeY + 0.48;
+    const topZ = eyeZ + 1.0; // the windscreen's upper rim, in view like a real car's
+    const topY = eyeY + 0.4;
+    const midZ = (topZ + baseZ) / 2;
     const pillarY0 = baseY - 0.14; // the pillars start inside the cowl, so they never float above the dash line
+    const slope = Math.atan2(topY - pillarY0, topZ - baseZ);
+    const glassLen = Math.hypot(topY - pillarY0, topZ - baseZ);
+    /** a slim square bar from a to b */
+    const bar = (t, a, b, material) => {
+      const m = new Mesh(new BoxGeometry(t, t, a.distanceTo(b)), material);
+      m.position.copy(a).add(b).multiplyScalar(0.5);
+      group.add(m);
+      m.lookAt(b);
+      return m;
+    };
 
     box(2 * halfW - 0.05, 0.1, 0.5, dark, 0, baseY - 0.05, eyeZ + 0.78, DASH_SLOPE); // dash top: a thin, low, sloped shell
-    // Wider upper windshield header, tied directly into both A-pillars.
-    box(2 * (halfW + 0.18), 0.075, 0.09, dark, 0, topY, topZ);
-    // A fuller lower dash fascia gives the map display a real integrated dashboard to sit in.
-    box(2 * halfW - 0.08, 0.22, 0.16, slate, 0, baseY - 0.12, eyeZ + 0.68);
     box(2 * halfW - 0.3, 0.01, 0.025, paint, 0, baseY - 0.004, eyeZ + 0.58); // body-colour trim strip
     // Instrument cluster: a small hooded display right behind the wheel, seen through its upper opening.
     const clusterY = eyeY - 0.385, clusterZ = eyeZ + 0.74;
     box(CLUSTER_W + 0.03, CLUSTER_H + 0.03, 0.05, dark, seatX, clusterY, clusterZ + 0.04); // housing
     box(CLUSTER_W + 0.03, 0.012, 0.09, dark, seatX, clusterY + CLUSTER_H / 2 + 0.018, clusterZ + 0.0, -0.25); // brow
     screen(seatX, clusterY, clusterZ, CLUSTER_W, CLUSTER_H, gaugeTex);
-    // Proper square navigation unit. Housing and glass share the same tilt/yaw so the bezel cannot mask the map.
-    const navX = 0.14, navY = baseY + 0.22, navZ = eyeZ + 1.08;
-    const navTilt = Math.atan2(eyeY - navY, navZ - eyeZ);
-    const navYaw = Math.PI + Math.atan2(navX - seatX, navZ - eyeZ);
-    const navUnit = new Group();
-    navUnit.position.set(navX, navY, navZ);
-    navUnit.rotation.set(-navTilt, navYaw, 0);
-    navUnit.add(new Mesh(new BoxGeometry(0.5, 0.5, 0.075), black));
-    const navFace = new Mesh(
-      new PlaneGeometry(0.42, 0.42),
-      new MeshBasicMaterial({ map: navTex, toneMapped: false, side: DoubleSide }),
-    );
-    navFace.position.z = 0.039; // just in front of the housing's face, with no z-fighting
-    navUnit.add(navFace);
-    group.add(navUnit);
-
-    // Compact rear-view mirror: original mirror and reflection dimensions are deliberately preserved.
-    const mirrorY = eyeY + 0.31, mirrorZ = baseZ + 0.1;
-    const mirrorStalkLength = Math.hypot(topY - mirrorY, topZ - mirrorZ);
-    const mirrorStalkAngle = Math.atan2(topZ - mirrorZ, topY - mirrorY);
-    box(0.025, mirrorStalkLength, 0.025, dark, 0, (topY + mirrorY) / 2, (topZ + mirrorZ) / 2, mirrorStalkAngle);
-    box(0.18, 0.066, 0.025, dark, 0, mirrorY, mirrorZ + 0.01); // mirror housing
+    // Dashboard screen: a square CarPlay / Android Auto style display at the centre of the dash, on a short stand.
+    {
+      const sz = NAV_SIZE, nx = 0, nz = eyeZ + 0.88, ny = baseY + sz / 2 + 0.012;
+      const pitch = Math.atan2(eyeY - ny, nz - eyeZ);
+      box(0.07, 0.06, 0.05, dark, nx, baseY + 0.005, nz + 0.03); // stand
+      const YAW = Math.atan2(0.36, 0.88); // turned to face the driver (who sits 0.36 m off the centre line)
+      box(sz + 0.022, sz + 0.022, 0.03, dark, nx, ny, nz + 0.025, pitch).rotation.y = YAW; // bezel
+      screen(nx, ny, nz, sz, sz, navTex, YAW);
+    }
+    // Rear-view mirror: original size, hung from the rim on a short stalk
+    const mirrorY = eyeY + 0.27, mirrorZ = eyeZ + 0.8;
+    bar(0.03, new Vector3(0, mirrorY, mirrorZ + 0.01), new Vector3(0, topY, topZ), dark); // stalk
+    box(0.27, 0.105, 0.03, dark, 0, mirrorY, mirrorZ + 0.01); // mirror housing
     if (mirrorTexture) {
-      // 0.16 x 0.06 matches the 256 x 96 render target, so the reflection is not stretched
-      const mirror = screen(0, mirrorY, mirrorZ - 0.005, 0.16, 0.06, mirrorTexture);
+      const mirror = screen(0, mirrorY, mirrorZ - 0.005, 0.24, 0.09, mirrorTexture);
       mirror.scale.x = -1;
       mirror.material.side = DoubleSide;
       mirror.material.toneMapped = false;
     }
+    // the upper rim across the top of the windscreen
+    box(2 * (halfW + 0.2), 0.034, 0.05, light, 0, topY, topZ);
     for (const s of [-1, 1]) {
       const near = s === Math.sign(seatX); // the A pillar next to the driver is the slightly thicker one
       const t = near ? 0.036 : 0.028;
-      // A pillar: a slim tube that leans outward as it rises, so the windscreen opens up wide instead of reading as a
-      // tall narrow slot (the top is far out of frame, so only the lower, nearer part of the lean is ever seen)
-      const foot = new Vector3(s * (halfW - 0.01), pillarY0, baseZ), crown = new Vector3(s * (halfW + 0.70), topY, topZ);
-      const bar = new Mesh(new BoxGeometry(t, t, foot.distanceTo(crown)), dark);
-      bar.position.copy(foot).add(crown).multiplyScalar(0.4);
-      group.add(bar);
-      bar.lookAt(crown);
+      // A pillar: a slim tube that leans slightly outward as it rises to the rim, then a roof rail running back
+      // above the side window: the side view past the windscreen is a small window rather than open sky
+      const foot = new Vector3(s * (halfW - 0.01), pillarY0, baseZ), crown = new Vector3(s * (halfW + 0.2), topY, topZ);
+      bar(t, foot, crown, dark);
+      bar(0.04, crown, new Vector3(s * (halfW + 0.26), topY - 0.04, eyeZ + 0.1), dark);
       box(0.06, 0.4, 0.08, dark, s * halfW, baseY + 0.2, eyeZ - 0.3); // B pillar (behind the driver)
       box(0.06, 0.62, 1.7, slate, s * halfW, baseY - 0.33, eyeZ + 0.05); // door panel
       box(0.1, 0.035, 1.7, dark, s * halfW, baseY - 0.045, eyeZ + 0.05); // armrest
@@ -169,7 +175,7 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     if (bonnetRun > 0.05) {
       box(
         def.width - 0.25, 0.08, bonnetRun / Math.cos(BONNET_FALL), paint,
-        0, baseY - 0.07 - (Math.tan(BONNET_FALL) * bonnetRun) / 2, bonnetStart + bonnetRun / 2, BONNET_FALL,
+        0, baseY - 0.035 - (Math.tan(BONNET_FALL) * bonnetRun) / 2, bonnetStart + bonnetRun / 2, BONNET_FALL,
       );
     }
     box(2 * halfW - 0.05, 0.4, 0.05, dark, 0, baseY - 0.3, baseZ + 0.08); // cowl
@@ -179,15 +185,21 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     box(0.5, 0.62, 0.12, seat, -seatX, baseY - 0.1, eyeZ - 0.42);
     box(0.26, 0.16, 0.1, seat, -seatX, baseY + 0.3, eyeZ - 0.42);
 
-    // No full-surface translucent pane: the old low-opacity plane produced a visible rectangular tint
-    // across bright skies. The open windscreen frame stays clean and unobstructed.
+    // barely-there windscreen tint
+    const pane = new Mesh(
+      new PlaneGeometry(2 * halfW - 0.1, glassLen),
+      new MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.05, depthWrite: false, side: DoubleSide }),
+    );
+    pane.position.set(0, (pillarY0 + topY) / 2, midZ);
+    pane.rotation.set(-(Math.PI / 2 - slope), Math.PI, 0);
+    group.add(pane);
 
     // Steering wheel and the driver's hands: smaller, thin-rimmed and set low so the road stays visible; the dials
     // show through its upper opening. wheelRoot is hidden as a whole in the dashboard camera.
     const big = def.length > 6; // trucks get a slightly larger, more upright wheel
     const R = big ? 0.15 : 0.135; // rim radius
     const tilt = big ? 0.3 : 0.42; // top of the wheel leans away from the driver
-    const hub = new Vector3(seatX, eyeY - (big ? 0.345 : 0.315), eyeZ + 0.45);
+    const hub = new Vector3(seatX, eyeY - (big ? 0.32 : 0.29), eyeZ + 0.45);
     const wheelRoot = new Group();
     group.add(wheelRoot);
     const column = new Group();
@@ -259,6 +271,9 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     };
     placeHands(0);
     group.userData.wheelRoot = wheelRoot;
+    // stretch the whole interior a little taller about the driver's eye line (the world is not affected)
+    group.scale.y = INTERIOR_STRETCH;
+    group.position.y = eyeY * (1 - INTERIOR_STRETCH);
   }
 
   // --- gauges -------------------------------------------------------------------------------
@@ -356,6 +371,41 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     }
   };
 
+  // The dashboard screen: dark rounded display, header with speed, a big square map, cruise / lane chips.
+  let navClock = 1;
+  const nctx = navCanvas.getContext('2d');
+  const roundRect = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+  const paintNav = (state, assist) => {
+    const W = NAV_PX, m = 14, top = 60;
+    nctx.clearRect(0, 0, W, W);
+    roundRect(nctx, 0, 0, W, W, 36); nctx.fillStyle = '#0b0e13'; nctx.fill();
+    // header
+    nctx.fillStyle = '#7f8a99'; nctx.font = 'bold 26px sans-serif'; nctx.textBaseline = 'middle'; nctx.textAlign = 'left';
+    nctx.fillText('NAVIGATION', 30, 31);
+    nctx.fillStyle = '#ffffff'; nctx.textAlign = 'right'; nctx.font = 'bold 34px sans-serif';
+    nctx.fillText(Math.round(Math.abs(state.v) * 3.6) + ' km/h', W - 30, 31);
+    // map
+    navDraw(mapCanvas.getContext('2d'), mapCanvas.width);
+    nctx.save();
+    roundRect(nctx, m, top, W - 2 * m, W - top - m, 24); nctx.clip();
+    nctx.fillStyle = '#16120d'; nctx.fillRect(m, top, W - 2 * m, W - top - m);
+    nctx.drawImage(mapCanvas, m, top + (W - top - m - mapCanvas.height) / 2);
+    nctx.restore();
+    roundRect(nctx, m, top, W - 2 * m, W - top - m, 24); nctx.lineWidth = 3; nctx.strokeStyle = '#2b323d'; nctx.stroke();
+    // assist chips along the bottom of the map
+    const chips = [];
+    if (assist?.cruiseKmh > 0) chips.push([`CRUISE ${Math.round(assist.cruiseKmh)}`, assist.cruiseActive ? '#2fbf64' : '#69727e']);
+    if (assist && assist.lka !== 'off') chips.push(['LANE', assist.lka === 'active' ? '#2fbf64' : assist.lka === 'standby' ? '#69727e' : '#e0a21f']);
+    let x = m + 14;
+    nctx.font = 'bold 26px sans-serif'; nctx.textAlign = 'left';
+    for (const [label, colour] of chips) {
+      const w = nctx.measureText(label).width + 26;
+      roundRect(nctx, x, W - m - 54, w, 40, 20); nctx.fillStyle = colour; nctx.fill();
+      nctx.fillStyle = '#04120a'; nctx.fillText(label, x + 13, W - m - 33);
+      x += w + 10;
+    }
+  };
+
   let sinceDraw = 1, shownKmh = 0, shownRpm = 0.12;
   group.userData.update = (state, throttle, dt, assist = null) => {
     if (isQuad) wheelSpin.rotation.y = state.ss;
@@ -389,7 +439,10 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     g.fillText(state.v < -0.5 ? 'R' : Math.abs(state.v) < 0.5 ? 'N' : 'D' + (gear + 1), DIALS[1].cx, DIALS[1].cy + 94);
     if (assist) drawAssist(assist);
     gaugeTex.needsUpdate = true;
-    if (navTex) navTex.needsUpdate = true;
+    if (navTex) {
+      navClock += dt;
+      if (navClock > 0.1) { navClock = 0; paintNav(state, assist); navTex.needsUpdate = true; }
+    }
   };
 
   // everything in the interior is drawn by CameraRig's second (cockpit) pass

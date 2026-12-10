@@ -45,6 +45,9 @@ export function createGame() {
   const hud = new Hud();
   const input = new Input();
   const minimap = new Minimap();
+  let navPlayer = null; // latest player state, for the map on the in-car screen
+  /** Paints the dashboard screen's map: a square, heading-up view with a little more range than the HUD circle. */
+  const navDraw = (ctx, size) => { if (navPlayer) minimap.drawInto(ctx, size, navPlayer, jobs.job, { range: 190, headingUp: true, shape: 'square' }); };
   const cameraRig = new CameraRig(stage);
   const character = new CharacterController(stage.scene);
   const save = loadSave(VEHICLES.length);
@@ -142,7 +145,7 @@ export function createGame() {
     visual.lamp = lamp;
 
     tryLoadGlb(def, visual, stage.renderer);
-    visual.cockpit = createCockpit(def, $('mm'), cameraRig.mirrorTexture);
+    visual.cockpit = createCockpit(def, navDraw, cameraRig.mirrorTexture);
     cameraRig.setCockpit(null, visual.cockpit);
     hud.setVehicle(def.name);
     vehiclePhysics.spawn(def, state.x, map.heightAt(state.x, state.z) + 1.4, state.z, state.h);
@@ -177,7 +180,7 @@ export function createGame() {
     nextVisual.group.add(lamp, lamp.target);
     nextVisual.lamp = lamp;
     if (loadModel && (def.model || def.modelUrl)) tryLoadGlb(def, nextVisual, stage.renderer);
-    nextVisual.cockpit = createCockpit(def, $('mm'), cameraRig.mirrorTexture);
+    nextVisual.cockpit = createCockpit(def, navDraw, cameraRig.mirrorTexture);
     cameraRig.setCockpit(null, nextVisual.cockpit);
     return nextVisual;
   }
@@ -209,7 +212,7 @@ export function createGame() {
     visual = parked.visual;
     activeVehicleDef = parked.def;
     Object.assign(state, parked.state);
-    visual.cockpit = createCockpit(activeVehicleDef, $('mm'), cameraRig.mirrorTexture);
+    visual.cockpit = createCockpit(activeVehicleDef, navDraw, cameraRig.mirrorTexture);
     cameraRig.setCockpit(null, visual.cockpit);
     vehiclePhysics.spawn(activeVehicleDef, state.x, map.heightAt(state.x, state.z) + 1.4, state.z, state.h);
     hud.setVehicle(activeVehicleDef.name);
@@ -682,6 +685,7 @@ export function createGame() {
 
     hud.setClock(atmosphere.clockText);
     hud.setSpeed(Math.round(Math.abs(player.v) * 3.6));
+    navPlayer = player;
     minimap.draw(player, jobs.job);
     jobs.update(dt, player, map.heightAt);
 

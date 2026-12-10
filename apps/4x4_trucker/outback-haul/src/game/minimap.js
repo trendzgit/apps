@@ -2,7 +2,6 @@ import { $ } from '../util/dom.js';
 
 const IMG = 256; // resolution of the cached map image (px)
 const VIEW = 256; // HUD canvas size
-const NAV = 512; // high-resolution square canvas for the larger in-dash navigation display
 
 /** Render a map's top-down overview into `canvas` (also used for the map-select thumbnails). */
 export function renderMapImage(map, canvas, px = IMG) {
@@ -29,9 +28,6 @@ export class Minimap {
     this.canvas = $('mm');
     this.ctx = this.canvas.getContext('2d');
     this.base = document.createElement('canvas');
-    this.navCanvas = document.createElement('canvas');
-    this.navCanvas.width = this.navCanvas.height = NAV;
-    this.navCtx = this.navCanvas.getContext('2d');
     this.big = false;
     this.map = null;
     this.canvas.onclick = () => {
@@ -46,49 +42,37 @@ export class Minimap {
   }
 
   draw(state, job) {
-    if (!this.map) return;
-    const range = this.big ? 520 : 230; // metres from centre to edge of the circle
-    this.drawCanvas(this.ctx, state, job, {
-      size: VIEW,
-      range,
-      circular: true,
-      rotateMap: !this.big,
-    });
-    // The dashboard gets its own square canvas: no circular clipping or stretched HUD texture.
-    this.drawCanvas(this.navCtx, state, job, {
-      size: NAV,
-      range: 190,
-      circular: false,
-      rotateMap: true,
-    });
+    this.drawInto(this.ctx, VIEW, state, job, { range: this.big ? 520 : 230, headingUp: !this.big, shape: 'circle' });
   }
 
-  drawCanvas(ctx, state, job, { size, range, circular, rotateMap }) {
-    const map = this.map, S = map.size;
+  /**
+   * Draw the map into any canvas context: the HUD circle, or the square in-car screen. `shape` is 'circle' or 'square'.
+   */
+  drawInto(ctx, size, state, job, { range = 230, headingUp = true, shape = 'circle' } = {}) {
+    const map = this.map;
+    if (!map) return;
+    const S = map.size;
     const k = size / 2 / range / (IMG / S); // image px -> canvas px
     const toImg = (v) => ((S / 2 - v) * IMG) / S;
 
     ctx.clearRect(0, 0, size, size);
     ctx.save();
-    if (circular) {
-      ctx.beginPath();
-      ctx.arc(size / 2, size / 2, size / 2 - 2, 0, 7);
-      ctx.clip();
-    }
+    ctx.beginPath();
+    if (shape === 'square') ctx.rect(0, 0, size, size);
+    else ctx.arc(size / 2, size / 2, size / 2 - 2, 0, 7);
+    ctx.clip();
     ctx.translate(size / 2, size / 2);
-    if (rotateMap) ctx.rotate(state.h);
+    ctx.rotate(headingUp ? state.h : 0);
     ctx.scale(k, k);
     ctx.translate(-toImg(state.x), -toImg(state.z));
     ctx.drawImage(this.base, 0, 0);
 
     // Roads: the baked terrain colours make them hard to pick out, so trace them in a light line with a dark edge.
-    // Include scenic/off-road routes as well as roads used by driver-assist. River & Ridge is not
-    // part of the lane-assist graph, but it must still be visible on the in-dash navigation map.
-    const routes = map.minimapRoutes || map.laneGuide?.routes;
+    const routes = map.laneGuide?.routes;
     if (routes) {
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
-      for (const [width, colour] of [[9.5 / k, '#202321'], [5.2 / k, '#f1e1b4']]) {
+      for (const [width, colour] of [[7.5 / k, '#2a1a0c'], [4.2 / k, '#f6e7b8']]) {
         ctx.lineWidth = width;
         ctx.strokeStyle = colour;
         for (const { pts } of routes) {
@@ -121,7 +105,7 @@ export class Minimap {
     // player arrow
     ctx.save();
     ctx.translate(size / 2, size / 2);
-    ctx.rotate(rotateMap ? 0 : -state.h);
+    ctx.rotate(headingUp ? 0 : -state.h);
     ctx.fillStyle = '#ffcf5a';
     ctx.strokeStyle = '#2a1a0c';
     ctx.lineWidth = 2;

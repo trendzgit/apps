@@ -7,8 +7,8 @@ All four items in this phase are covered by tests; run `npm test`. Two failures 
 
 | | before | after (16:9) |
 |---|---|---|
-| Outside view | 63 % | 82-83 % (cars), 82 %+ on 20:9 phones |
-| Centre strip covered | 54 % | 21-25 % |
+| Outside view | 63 % | ~80 % (cars; 77 % truck), 79 %+ on 20:9 phones |
+| Centre strip covered | 54 % | ~27 % |
 | Vertical FOV | 70 | 74 (`COCKPIT_FOV` in `game/cameraRig.js`) |
 
 `vehicles/cockpit.js` (car branch) was rebuilt around a "wide view" layout: dash line 53 cm below the eye
@@ -19,9 +19,12 @@ gloves are smaller and sit just under 9 and 3 o'clock, so only a hint shows at t
 the real camera and counts pixels, so `tests/cockpit-view.test.mjs` can fail the build if the dash creeps back up.
 Tune with the constants at the top of `cockpit.js` and read the number from `node --test tests/cockpit-view.test.mjs`.
 
-The A-pillars lean outward as they rise, so the windscreen opens wide instead of reading as a tall slot. In cockpit
-view the round minimap stays visible top-left (156 px, click to enlarge) and now draws roads as bright outlined lines
-(`game/minimap.js`), which also helps in chase view.
+The upper windscreen rim is back in view, with the rear-view mirror (original size) hanging from it, slim A-pillars
+that lean slightly outward to the rim, and a roof rail running back above the side window so the side view past the
+windscreen stays small. A little bonnet shows past the dash. The whole interior is stretched 16 % taller about the
+driver's eye line (`INTERIOR_STRETCH`; the world is not affected). The dashboard carries a square CarPlay / Android
+Auto style screen (`NAV_SIZE`, 22 cm) with its own 512 px map (`Minimap.drawInto`, roads as bright lines), the speed,
+and CRUISE / LANE chips; the round HUD minimap is hidden in cockpit view so the map lives on the dash only.
 
 The cluster also shows cruise control: a green marker on the speedometer at the set speed, "CRUISE nn", and a lane
 icon (green = steering, amber = needs you, grey = standby).
