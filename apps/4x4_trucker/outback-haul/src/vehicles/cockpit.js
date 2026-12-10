@@ -1,15 +1,14 @@
 import {
-  Group, Mesh, BoxGeometry, PlaneGeometry, CylinderGeometry, TorusGeometry, CapsuleGeometry,
-  MeshBasicMaterial, MeshStandardMaterial, CanvasTexture, DoubleSide, SRGBColorSpace, Vector3,
+  Group, Mesh, BoxGeometry, PlaneGeometry, CylinderGeometry, TorusGeometry, CapsuleGeometry, SphereGeometry,
+  MeshBasicMaterial, CanvasTexture, DoubleSide, SRGBColorSpace, Vector3,
 } from 'three';
 import { phong } from '../util/materials.js';
 
 const DEG = Math.PI / 180;
-const TAU = Math.PI * 2;
 const AXIS_X = new Vector3(1, 0, 0), AXIS_Y = new Vector3(0, 1, 0), AXIS_Z = new Vector3(0, 0, 1);
 
-/** Gauge cluster canvas size: two round dials side by side (aspect 2.5, matching the 0.5 x 0.2 m screen). */
-const GW = 800, GH = 320;
+/** Wide digital instrument panel, matching a modern SUV's landscape cluster. */
+const GW = 960, GH = 320;
 
 /**
  * Three.js layer the interior lives on. CameraRig draws the world first, clears depth, then draws this layer
@@ -19,28 +18,24 @@ const GW = 800, GH = 320;
 export const COCKPIT_LAYER = 1;
 
 /**
- * Wide-view layout. The interior is deliberately compact so that at least ~80 % of the frame is the outside world
- * (tests/cockpit-view.test.mjs measures it): the dash line sits 50 cm below the eye, the bonnet falls away steeply
- * from it, the roof and windscreen header are out of frame and the pillars are slim tubes.
+ * Modern two-tone SUV interior, with the dash kept low enough to retain a clear trail view. The cockpit is modelled
+ * as a second camera layer so the dashboard stays crisp while the terrain remains visible through the windscreen.
  */
 const DASH_DROP = 0.53;
 /** Bonnet slope (rad). A bonnet that falls away from the cowl keeps the road visible; a flat slab did not. */
 const BONNET_FALL = 17 * DEG;
-/** The dash top slopes down 5 cm over its 50 cm depth, so its far edge (which sets the visible silhouette) is low. */
+/** Gentle downward rake across the dash top. */
 const DASH_SLOPE = Math.atan2(0.05, 0.5);
 
-/** Dashboard screen size (m, square) and how much taller the whole interior is stretched about the driver's eye line. */
-const NAV_SIZE = 0.22;
-const INTERIOR_STRETCH = 1.16;
-const NAV_PX = 512;
-
-/** Compact instrument cluster plane (aspect 2.5 matches the gauge canvas). */
-const CLUSTER_W = 0.32, CLUSTER_H = 0.128;
+/** Main centre display and the wide digital gauge cluster. */
+const NAV_W = 1280, NAV_H = 384;
+const INTERIOR_STRETCH = 1.12;
+const NAV_MAP_SIZE = 320;
+const CLUSTER_W = 0.43, CLUSTER_H = 0.145;
 
 /**
- * First-person interior: a low, compact dashboard, slim pillars, a small steering wheel with gloved hands, a working
- * gauge cluster (round speedometer + tachometer drawn to a canvas, seen through the wheel, with cruise-control and
- * lane-assist indicators), a nav screen showing the minimap and (optionally) a rear-view mirror.
+ * First-person SUV cabin: two-tone layered dashboard, wide digital instrument and infotainment displays, padded doors,
+ * centre vents and climate controls, steering wheel with animated hands, wing mirrors, and a live rear-view mirror.
  *
  * @param def            vehicle definition
  * @param navDraw  (ctx, size) => void that paints the map for the dashboard screen, or null
@@ -52,10 +47,12 @@ export function createCockpit(def, navDraw, mirrorTexture) {
   const [eyeY, eyeZ] = def.eye;
   const isQuad = !!def.quad;
   const seatX = isQuad ? 0 : -0.36; // driver's lateral offset
-  const dark = phong(0x24262a, 25), slate = phong(0x363a40, 25), light = phong(0x8d8b85, 5);
-  const seat = phong(0x23252a, 5), black = phong(0x0d0d0f, 70), paint = phong(def.color, 80);
-  const chrome = phong(0xd0d4d8, 120, { metalness: 0.95, roughness: 0.2 }); // picks up the scene's environment map
-  const wood = new MeshStandardMaterial({ color: 0x6a4426, roughness: 0.42, metalness: 0.0 });
+  const dark = phong(0x202328, 28), slate = phong(0x34383d, 28), light = phong(0xaaaeb1, 12);
+  const seat = phong(0x202226, 8), black = phong(0x0b0d10, 78), paint = phong(def.color, 80);
+  const chrome = phong(0xc9cdd1, 120, { metalness: 0.92, roughness: 0.22 });
+  const fascia = phong(0x72777b, 24), fasciaDark = phong(0x42474d, 32);
+  const gloss = phong(0x101317, 88), vent = phong(0x15191e, 58), red = phong(0xc7272d, 34);
+  const leather = phong(0x151619, 38);
   const baseY = eyeY - DASH_DROP; // top of the dash
   const halfW = def.width / 2 - 0.06;
 
@@ -67,21 +64,16 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     return m;
   };
 
-  // gauge cluster canvas (speedometer + tachometer). The static dial faces are painted once onto faceCanvas;
-  // each update copies them over and draws only needles and digits.
+  // Landscape digital instrument cluster. Its canvas is repainted with speed, gear, RPM and assist state.
   const gaugeCanvas = document.createElement('canvas');
   gaugeCanvas.width = GW;
   gaugeCanvas.height = GH;
-  const g = gaugeCanvas.getContext('2d');
-  const faceCanvas = document.createElement('canvas');
-  faceCanvas.width = GW;
-  faceCanvas.height = GH;
   const gaugeTex = new CanvasTexture(gaugeCanvas);
-  // Dashboard screen (CarPlay / Android Auto style): a square display with its own readable map
+  // Wide integrated infotainment display with a square live map area
   const navCanvas = document.createElement('canvas');
-  navCanvas.width = navCanvas.height = NAV_PX;
+  navCanvas.width = NAV_W; navCanvas.height = NAV_H;
   const mapCanvas = document.createElement('canvas');
-  mapCanvas.width = mapCanvas.height = NAV_PX - 28;
+  mapCanvas.width = mapCanvas.height = NAV_MAP_SIZE;
   const navTex = navDraw ? new CanvasTexture(navCanvas) : null;
   for (const t of [gaugeTex, navTex]) {
     if (!t) continue;
@@ -128,47 +120,221 @@ export function createCockpit(def, navDraw, mirrorTexture) {
       return m;
     };
 
-    box(2 * halfW - 0.05, 0.1, 0.5, dark, 0, baseY - 0.05, eyeZ + 0.78, DASH_SLOPE); // dash top: a thin, low, sloped shell
-    box(2 * halfW - 0.3, 0.01, 0.025, paint, 0, baseY - 0.004, eyeZ + 0.58); // body-colour trim strip
-    // Instrument cluster: a small hooded display right behind the wheel, seen through its upper opening.
-    const clusterY = eyeY - 0.385, clusterZ = eyeZ + 0.74;
-    box(CLUSTER_W + 0.03, CLUSTER_H + 0.03, 0.05, dark, seatX, clusterY, clusterZ + 0.04); // housing
-    box(CLUSTER_W + 0.03, 0.012, 0.09, dark, seatX, clusterY + CLUSTER_H / 2 + 0.018, clusterZ + 0.0, -0.25); // brow
+    // --- layered SUV dashboard ----------------------------------------------------------------
+    // Broad charcoal dash pad with a soft downward rake. The light passenger fascia and satin trim
+    // intentionally echo the two-tone interior in the supplied reference photo.
+    box(2 * halfW - 0.045, 0.14, 0.57, dark, 0, baseY - 0.045, eyeZ + 0.77, DASH_SLOPE);
+    box(2 * halfW - 0.11, 0.025, 0.035, fasciaDark, 0, baseY - 0.105, eyeZ + 0.57);
+    // Passenger-side soft-touch fascia insert, framed by a fine satin strip.
+    box(1.04, 0.19, 0.045, fascia, 0.28, baseY - 0.015, eyeZ + 0.99);
+    box(1.05, 0.012, 0.052, chrome, 0.28, baseY - 0.117, eyeZ + 0.99);
+    box(0.42, 0.16, 0.04, fasciaDark, -0.49, baseY - 0.03, eyeZ + 0.98);
+    box(1.62, 0.012, 0.026, gloss, 0, baseY - 0.15, eyeZ + 0.99);
+
+    // Driver information display: landscape digital instrument cluster behind the steering wheel.
+    const clusterY = eyeY - 0.385, clusterZ = eyeZ + 0.745;
+    box(CLUSTER_W + 0.045, CLUSTER_H + 0.045, 0.055, gloss, seatX, clusterY, clusterZ + 0.035);
+    box(CLUSTER_W + 0.06, 0.018, 0.075, dark, seatX, clusterY + CLUSTER_H / 2 + 0.022, clusterZ + 0.015, -0.16);
     screen(seatX, clusterY, clusterZ, CLUSTER_W, CLUSTER_H, gaugeTex);
-    // Dashboard screen: a square CarPlay / Android Auto style display at the centre of the dash, on a short stand.
+
+    // Wide infotainment/navigation display, integrated into a sculpted gloss-black bezel.
     {
-      const sz = NAV_SIZE, nx = 0, nz = eyeZ + 0.88, ny = baseY + sz / 2 + 0.012;
+      const sw = 0.77, sh = 0.235, nx = 0.19, nz = eyeZ + 0.91, ny = baseY + 0.19;
       const pitch = Math.atan2(eyeY - ny, nz - eyeZ);
-      box(0.07, 0.06, 0.05, dark, nx, baseY + 0.005, nz + 0.03); // stand
-      const YAW = Math.atan2(0.36, 0.88); // turned to face the driver (who sits 0.36 m off the centre line)
-      box(sz + 0.022, sz + 0.022, 0.03, dark, nx, ny, nz + 0.025, pitch).rotation.y = YAW; // bezel
-      screen(nx, ny, nz, sz, sz, navTex, YAW);
+      const yaw = Math.atan2(0.55, 0.91); // the driver is offset to the left of the display
+      box(sw + 0.075, sh + 0.075, 0.055, gloss, nx, ny, nz + 0.04, pitch).rotation.y = yaw;
+      box(sw + 0.025, sh + 0.025, 0.018, fasciaDark, nx, ny, nz + 0.01, pitch).rotation.y = yaw;
+      screen(nx, ny, nz - 0.012, sw, sh, navTex, yaw);
+      // Short mounting bridge and a fine silver line below the display.
+      box(0.22, 0.045, 0.10, dark, nx, baseY + 0.045, nz + 0.045);
+      box(0.67, 0.008, 0.025, chrome, nx, ny - sh / 2 - 0.055, nz + 0.015);
     }
-    // Rear-view mirror: original size, hung from the rim on a short stalk
-    const mirrorY = eyeY + 0.27, mirrorZ = eyeZ + 0.8;
-    bar(0.03, new Vector3(0, mirrorY, mirrorZ + 0.01), new Vector3(0, topY, topZ), dark); // stalk
-    box(0.27, 0.105, 0.03, dark, 0, mirrorY, mirrorZ + 0.01); // mirror housing
+
+    // Full-width center vents, separated by the red hazard switch.
+    const ventY = baseY - 0.17, ventZ = eyeZ + 0.965;
+    box(0.84, 0.09, 0.045, gloss, 0.15, ventY, ventZ);
+    for (let i = 0; i < 7; i++) {
+      const x = -0.23 + i * 0.105;
+      box(0.008, 0.055, 0.018, vent, x, ventY, ventZ - 0.027);
+      box(0.082, 0.006, 0.014, chrome, x + 0.004, ventY + 0.012, ventZ - 0.04);
+    }
+    box(0.075, 0.075, 0.055, dark, 0.15, ventY, ventZ + 0.035);
+    box(0.035, 0.006, 0.005, red, 0.15, ventY + 0.006, ventZ - 0.002, 0.22);
+    box(0.006, 0.035, 0.005, red, 0.15, ventY + 0.006, ventZ - 0.002, -0.18);
+
+    // Slim outer vents at each end of the fascia, with bright surrounds and dark horizontal vanes.
+    for (const side of [-1, 1]) {
+      const vx = side * (halfW - 0.105);
+      box(0.14, 0.22, 0.055, chrome, vx, baseY - 0.055, eyeZ + 0.99);
+      box(0.115, 0.19, 0.06, gloss, vx, baseY - 0.055, eyeZ + 0.955);
+      for (let j = 0; j < 5; j++) box(0.095, 0.008, 0.012, vent, vx, baseY - 0.13 + j * 0.037, eyeZ + 0.91);
+    }
+
+    // Climate-control strip: compact screen, tactile buttons and two rotary temperature knobs.
+    const climateY = baseY - 0.315, climateZ = eyeZ + 0.91;
+    box(0.78, 0.145, 0.085, dark, 0.12, climateY, climateZ);
+    box(0.20, 0.055, 0.018, gloss, 0.12, climateY + 0.035, climateZ - 0.05);
+    for (let i = 0; i < 6; i++) {
+      const bx = -0.18 + i * 0.12;
+      box(0.075, 0.036, 0.022, gloss, bx, climateY - 0.025, climateZ - 0.055);
+      box(0.025, 0.004, 0.004, i % 2 ? chrome : light, bx, climateY - 0.018, climateZ - 0.069);
+    }
+    for (const side of [-1, 1]) {
+      const knob = new Mesh(new CylinderGeometry(0.035, 0.035, 0.026, 24), chrome);
+      knob.rotation.x = Math.PI / 2;
+      knob.position.set(0.12 + side * 0.33, climateY - 0.025, climateZ - 0.06);
+      group.add(knob);
+      const knobFace = new Mesh(new CylinderGeometry(0.025, 0.025, 0.028, 24), gloss);
+      knobFace.rotation.x = Math.PI / 2;
+      knobFace.position.copy(knob.position);
+      knobFace.position.z -= 0.016;
+      group.add(knobFace);
+    }
+
+    // Lower center console and gear selector, kept low so they do not intrude into the trail view.
+    box(0.37, 0.20, 0.58, fasciaDark, 0.10, baseY - 0.49, eyeZ + 0.52);
+    box(0.31, 0.045, 0.20, gloss, 0.10, baseY - 0.39, eyeZ + 0.70);
+    box(0.10, 0.23, 0.11, black, 0.10, baseY - 0.47, eyeZ + 0.50);
+    const shifter = new Mesh(new CapsuleGeometry(0.035, 0.12, 4, 10), leather);
+    shifter.position.set(0.10, baseY - 0.38, eyeZ + 0.47);
+    group.add(shifter);
+    const shifterCap = new Mesh(new SphereGeometry(0.052, 16, 12), chrome);
+    shifterCap.position.set(0.10, baseY - 0.30, eyeZ + 0.47);
+    group.add(shifterCap);
+
+    // Door cards, padded arm rests, speaker grilles and side mirrors.
+    for (const side of [-1, 1]) {
+      const x = side * halfW;
+      box(0.065, 0.70, 1.78, slate, x, baseY - 0.34, eyeZ + 0.02);
+      box(0.105, 0.048, 1.58, dark, x, baseY - 0.06, eyeZ + 0.03);
+      box(0.095, 0.028, 0.18, chrome, x + side * 0.025, baseY - 0.12, eyeZ + 0.46);
+      box(0.025, 0.14, 0.012, gloss, x - side * 0.025, baseY - 0.30, eyeZ + 0.40);
+      // A small speaker grille low on each door.
+      for (let j = 0; j < 5; j++) box(0.012, 0.008, 0.34, fasciaDark, x - side * 0.038, baseY - 0.49 + j * 0.018, eyeZ - 0.48);
+      // Wing mirror housing and its dark reflective face.
+      const mx = side * (halfW + 0.16), my = baseY - 0.005, mz = eyeZ + 0.66;
+      box(0.12, 0.045, 0.10, dark, side * (halfW + 0.06), my - 0.03, mz - 0.03);
+      box(0.20, 0.13, 0.075, gloss, mx, my, mz + 0.02);
+      const mirrorGlass = new Mesh(new PlaneGeometry(0.17, 0.095), new MeshBasicMaterial({ color: 0x53616b, side: DoubleSide, toneMapped: false }));
+      mirrorGlass.position.set(mx, my, mz - 0.022);
+      mirrorGlass.rotation.y = side * -0.12;
+      group.add(mirrorGlass);
+    }
+
+    // Rear-view mirror on a short, dark mount.
+    const mirrorY = eyeY + 0.27, mirrorZ = eyeZ + 0.80;
+    bar(0.026, new Vector3(0, mirrorY, mirrorZ + 0.01), new Vector3(0, topY, topZ), dark);
+    box(0.34, 0.115, 0.045, gloss, 0, mirrorY, mirrorZ + 0.01);
     if (mirrorTexture) {
-      const mirror = screen(0, mirrorY, mirrorZ - 0.005, 0.24, 0.09, mirrorTexture);
+      const mirror = screen(0, mirrorY, mirrorZ - 0.014, 0.30, 0.085, mirrorTexture);
       mirror.scale.x = -1;
       mirror.material.side = DoubleSide;
       mirror.material.toneMapped = false;
     }
-    // the upper rim across the top of the windscreen
-    box(2 * (halfW + 0.2), 0.034, 0.05, light, 0, topY, topZ);
-    for (const s of [-1, 1]) {
-      const near = s === Math.sign(seatX); // the A pillar next to the driver is the slightly thicker one
-      const t = near ? 0.036 : 0.028;
-      // A pillar: a slim tube that leans slightly outward as it rises to the rim, then a roof rail running back
-      // above the side window: the side view past the windscreen is a small window rather than open sky
-      const foot = new Vector3(s * (halfW - 0.01), pillarY0, baseZ), crown = new Vector3(s * (halfW + 0.2), topY, topZ);
-      bar(t, foot, crown, dark);
-      bar(0.04, crown, new Vector3(s * (halfW + 0.26), topY - 0.04, eyeZ + 0.1), dark);
-      box(0.06, 0.4, 0.08, dark, s * halfW, baseY + 0.2, eyeZ - 0.3); // B pillar (behind the driver)
-      box(0.06, 0.62, 1.7, slate, s * halfW, baseY - 0.33, eyeZ + 0.05); // door panel
-      box(0.1, 0.035, 1.7, dark, s * halfW, baseY - 0.045, eyeZ + 0.05); // armrest
-      box(0.07, 0.05, 0.11, dark, s * (halfW + 0.1), baseY + 0.02, eyeZ + 0.66); // wing mirror
+
+    // A-pillars have the light upholstered trim visible in the reference photo.
+    for (const side of [-1, 1]) {
+      const near = side === Math.sign(seatX);
+      const t = near ? 0.075 : 0.064;
+      const foot = new Vector3(side * (halfW - 0.01), pillarY0, baseZ);
+      const crown = new Vector3(side * (halfW + 0.20), topY, topZ);
+      bar(t, foot, crown, light);
+      bar(0.055, crown, new Vector3(side * (halfW + 0.26), topY - 0.04, eyeZ + 0.1), dark);
     }
+    // Pale windscreen header and light tint, as a subtle frame rather than a roof blocking the view.
+    box(2 * (halfW + 0.2), 0.035, 0.055, light, 0, topY, topZ);
+
+    // Steering wheel: larger, leather-wrapped three-spoke design with a satin hub and multifunction buttons.
+    const big = def.length > 6;
+    const R = big ? 0.225 : 0.205;
+    const tilt = big ? 0.28 : 0.34;
+    const hub = new Vector3(seatX, eyeY - (big ? 0.40 : 0.39), eyeZ + 0.53);
+    const wheelRoot = new Group();
+    group.add(wheelRoot);
+    const column = new Group();
+    column.position.copy(hub);
+    column.rotation.x = tilt;
+    wheelRoot.add(column);
+    wheelSpin = new Group();
+    column.add(wheelSpin);
+    wheelSpin.add(new Mesh(new TorusGeometry(R, 0.018, 10, 56), leather));
+    // Inner silver ring gives the wheel a more finished, production-car appearance.
+    wheelSpin.add(new Mesh(new TorusGeometry(0.095, 0.0045, 6, 36), chrome));
+    const hubCap = new Mesh(new CylinderGeometry(0.082, 0.082, 0.035, 24).rotateX(Math.PI / 2), gloss);
+    hubCap.position.z = 0.025;
+    wheelSpin.add(hubCap);
+    const hubInset = new Mesh(new CylinderGeometry(0.068, 0.068, 0.038, 24).rotateX(Math.PI / 2), dark);
+    hubInset.position.z = 0.045;
+    wheelSpin.add(hubInset);
+    const emblem = new Mesh(new TorusGeometry(0.034, 0.0035, 6, 24), chrome);
+    emblem.position.z = 0.068;
+    wheelSpin.add(emblem);
+    // Three sculpted spokes.
+    for (const side of [-1, 1]) {
+      const arm = new Mesh(new BoxGeometry(R * 0.56, 0.032, 0.025), chrome);
+      arm.position.set(side * R * 0.34, 0.045, 0.018);
+      arm.rotation.z = side * 13 * DEG;
+      wheelSpin.add(arm);
+      const buttonPad = new Mesh(new BoxGeometry(0.085, 0.052, 0.018), gloss);
+      buttonPad.position.set(side * R * 0.64, 0.045, 0.035);
+      buttonPad.rotation.z = side * 13 * DEG;
+      wheelSpin.add(buttonPad);
+      for (let k = 0; k < 3; k++) {
+        const key = new Mesh(new BoxGeometry(0.012, 0.006, 0.004), light);
+        key.position.set(side * R * 0.64, 0.03 + k * 0.014, 0.047);
+        wheelSpin.add(key);
+      }
+    }
+    const down = new Mesh(new BoxGeometry(0.045, R * 0.54, 0.025), chrome);
+    down.position.set(0, -R * 0.46, 0.018);
+    wheelSpin.add(down);
+
+    // A restrained driver grip at 9 and 3; hands move with the steering wheel.
+    const glove = phong(0x191b1e, 28), sleeve = phong(0x292d32, 16), stitch = phong(0xc5a35b, 28);
+    const HAND = 0.72;
+    const WRIST = new Vector3(0.075 * HAND, 0, -0.016 * HAND);
+    const GRIP = -8 * DEG;
+    const arms = [-1, 1].map((side) => {
+      const holder = new Group();
+      holder.scale.setScalar(HAND);
+      column.add(holder);
+      const back = new Mesh(new BoxGeometry(0.064, 0.095, 0.034), glove);
+      back.position.set(0.045, 0, -0.016);
+      holder.add(back);
+      const knuckles = new Mesh(new BoxGeometry(0.012, 0.09, 0.006), stitch);
+      knuckles.position.set(0.016, 0, -0.034);
+      holder.add(knuckles);
+      for (const y of [-0.033, -0.011, 0.011, 0.033]) {
+        const finger = new Mesh(new CapsuleGeometry(0.0105, 0.05, 4, 8).rotateZ(Math.PI / 2), glove);
+        finger.position.set(0.0, y, -0.012);
+        holder.add(finger);
+      }
+      const thumb = new Mesh(new CapsuleGeometry(0.012, 0.04, 4, 8), glove);
+      thumb.position.set(0.005, 0.062 * side, -0.03);
+      holder.add(thumb);
+      const forearm = new Mesh(new CylinderGeometry(0.03, 0.04, 1, 10), sleeve);
+      wheelRoot.add(forearm);
+      return { s: side, holder, forearm, elbow: new Vector3(seatX + side * 0.31, eyeY - 0.62, eyeZ - 0.015) };
+    });
+    const wrist = new Vector3(), dir = new Vector3();
+    placeHands = (wheelAngle) => {
+      for (const arm of arms) {
+        const phi = (arm.s > 0 ? GRIP : Math.PI - GRIP) + wheelAngle * 0.35;
+        arm.holder.position.set(Math.cos(phi) * R, Math.sin(phi) * R, 0);
+        arm.holder.rotation.z = phi;
+        wrist.copy(WRIST).applyAxisAngle(AXIS_Z, phi).add(arm.holder.position).applyAxisAngle(AXIS_X, tilt).add(hub);
+        dir.copy(arm.elbow).sub(wrist);
+        const len = dir.length();
+        arm.forearm.position.copy(wrist).addScaledVector(dir, 0.5);
+        arm.forearm.quaternion.setFromUnitVectors(AXIS_Y, dir.divideScalar(len));
+        arm.forearm.scale.y = len;
+      }
+    };
+    placeHands(0);
+    group.userData.wheelRoot = wheelRoot;
+    // Slightly taller upholstery without changing the world camera.
+    group.scale.y = INTERIOR_STRETCH;
+    group.position.y = eyeY * (1 - INTERIOR_STRETCH);
     // bonnet: starts just ahead of the dash and falls away steeply, so the road shows right up to the nose
     const bonnetStart = baseZ + 0.1;
     const bonnetRun = def.length / 2 - 0.1 - bonnetStart;
@@ -194,216 +360,103 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     pane.rotation.set(-(Math.PI / 2 - slope), Math.PI, 0);
     group.add(pane);
 
-    // Steering wheel and the driver's hands: smaller, thin-rimmed and set low so the road stays visible; the dials
-    // show through its upper opening. wheelRoot is hidden as a whole in the dashboard camera.
-    const big = def.length > 6; // trucks get a slightly larger, more upright wheel
-    const R = big ? 0.15 : 0.135; // rim radius
-    const tilt = big ? 0.3 : 0.42; // top of the wheel leans away from the driver
-    const hub = new Vector3(seatX, eyeY - (big ? 0.32 : 0.29), eyeZ + 0.45);
-    const wheelRoot = new Group();
-    group.add(wheelRoot);
-    const column = new Group();
-    column.position.copy(hub);
-    column.rotation.x = tilt;
-    wheelRoot.add(column);
-    wheelSpin = new Group();
-    column.add(wheelSpin);
-    wheelSpin.add(new Mesh(new TorusGeometry(R, 0.012, 8, 36), wood));
-    const hubCap = new Mesh(new CylinderGeometry(0.04, 0.04, 0.025, 16).rotateX(Math.PI / 2), chrome);
-    hubCap.position.z = 0.025; // dished away from the driver
-    wheelSpin.add(hubCap);
-    const horn = new Mesh(new CylinderGeometry(0.027, 0.027, 0.01, 16).rotateX(Math.PI / 2), paint);
-    horn.position.z = 0.01;
-    wheelSpin.add(horn);
-    for (const s of [-1, 1]) { // two slim side spokes rising slightly to the rim
-      const len = R - 0.04;
-      const arm = new Mesh(new BoxGeometry(len, 0.022, 0.01), chrome);
-      arm.position.set(s * (0.04 + len / 2) * Math.cos(12 * DEG), (0.04 + len / 2) * Math.sin(12 * DEG), 0.014);
-      arm.rotation.z = s * 12 * DEG;
-      wheelSpin.add(arm);
-    }
-    const down = new Mesh(new BoxGeometry(0.024, R - 0.04, 0.01), chrome);
-    down.position.set(0, -(0.04 + (R - 0.04) / 2), 0.014);
-    wheelSpin.add(down);
 
-    // Gloved hands, relaxed just below 9 and 3 o'clock, slid along the rim as the wheel turns; the forearms drop away
-    // below the frame. Smaller than before, so they read as a hint of the driver rather than a block of the view.
-    const glove = phong(0x1b1c1f, 22), sleeve = phong(0x2b2f36, 12), stitch = phong(0xd6b13a, 30);
-    const HAND = 0.78; // hand scale
-    const WRIST = new Vector3(0.075 * HAND, 0, -0.016 * HAND); // wrist point in a hand's local frame (+x = radially outward)
-    const GRIP = -6 * DEG; // hands sit just below the horizontal diameter
-    const arms = [-1, 1].map((s) => {
-      const holder = new Group(); // sits on the rim; local +x points radially outward
-      holder.scale.setScalar(HAND);
-      column.add(holder);
-      const back = new Mesh(new BoxGeometry(0.06, 0.092, 0.03), glove);
-      back.position.set(0.045, 0, -0.016);
-      holder.add(back);
-      const knuckles = new Mesh(new BoxGeometry(0.012, 0.09, 0.006), stitch);
-      knuckles.position.set(0.016, 0, -0.033);
-      holder.add(knuckles);
-      for (const y of [-0.033, -0.011, 0.011, 0.033]) { // fingers curl over the rim toward the hub
-        const f = new Mesh(new CapsuleGeometry(0.0105, 0.05, 4, 8).rotateZ(Math.PI / 2), glove);
-        f.position.set(0.0, y, -0.012);
-        holder.add(f);
-      }
-      const thumb = new Mesh(new CapsuleGeometry(0.012, 0.04, 4, 8), glove);
-      thumb.position.set(0.005, 0.062 * s, -0.03);
-      holder.add(thumb);
-      const forearm = new Mesh(new CylinderGeometry(0.03, 0.04, 1, 10), sleeve);
-      wheelRoot.add(forearm);
-      return { s, holder, forearm, elbow: new Vector3(seatX + s * 0.3, eyeY - 0.56, eyeZ - 0.02) };
-    });
-    const wrist = new Vector3(), dir = new Vector3();
-    placeHands = (wheelAngle) => {
-      for (const a of arms) {
-        const phi = (a.s > 0 ? GRIP : Math.PI - GRIP) + wheelAngle * 0.35;
-        a.holder.position.set(Math.cos(phi) * R, Math.sin(phi) * R, 0);
-        a.holder.rotation.z = phi;
-        // wrist in vehicle space (column-local -> tilt -> hub), then a cylinder from there to the elbow
-        wrist.copy(WRIST).applyAxisAngle(AXIS_Z, phi).add(a.holder.position).applyAxisAngle(AXIS_X, tilt).add(hub);
-        dir.copy(a.elbow).sub(wrist);
-        const len = dir.length();
-        a.forearm.position.copy(wrist).addScaledVector(dir, 0.5);
-        a.forearm.quaternion.setFromUnitVectors(AXIS_Y, dir.divideScalar(len));
-        a.forearm.scale.y = len;
-      }
-    };
-    placeHands(0);
-    group.userData.wheelRoot = wheelRoot;
-    // stretch the whole interior a little taller about the driver's eye line (the world is not affected)
-    group.scale.y = INTERIOR_STRETCH;
-    group.position.y = eyeY * (1 - INTERIOR_STRETCH);
   }
 
-  // --- gauges -------------------------------------------------------------------------------
+  // --- digital instrument display -------------------------------------------------------------
   const maxKmh = Math.ceil((def.topSpeed * 3.6 * 1.15) / 20) * 20;
-  const DIALS = [{ cx: 200, cy: 160 }, { cx: 600, cy: 160 }];
-  const ang = (f) => (-225 + 270 * f) * DEG; // 0 = bottom-left, sweeping clockwise over the top to bottom-right
-  const DIAL_R = 152;
-
-  // static dial faces: chrome bezel, dark face, numerals, ticks, red zone, labels, empty digital windows
-  const paintDial = (ctx, { cx, cy }, { max, step, minor, red, label }) => {
-    const bez = ctx.createLinearGradient(cx - DIAL_R, cy - DIAL_R, cx + DIAL_R, cy + DIAL_R);
-    bez.addColorStop(0, '#f1f3f5'); bez.addColorStop(0.5, '#868d94'); bez.addColorStop(1, '#d8dce0');
-    ctx.fillStyle = bez;
-    ctx.beginPath(); ctx.arc(cx, cy, DIAL_R, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#17181a';
-    ctx.beginPath(); ctx.arc(cx, cy, DIAL_R - 10, 0, TAU); ctx.fill();
-    const face = ctx.createRadialGradient(cx, cy - 24, 10, cx, cy, DIAL_R - 12);
-    face.addColorStop(0, '#26272b'); face.addColorStop(1, '#0a0a0b');
-    ctx.fillStyle = face;
-    ctx.beginPath(); ctx.arc(cx, cy, DIAL_R - 14, 0, TAU); ctx.fill();
-    if (red !== undefined) {
-      ctx.strokeStyle = '#c4261d'; ctx.lineWidth = 9;
-      ctx.beginPath(); ctx.arc(cx, cy, DIAL_R - 24, ang(red / max), ang(1)); ctx.stroke();
-    }
-    ctx.strokeStyle = ctx.fillStyle = '#efe6d2';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = 'bold 28px Georgia, serif';
-    const n = Math.round(max / minor);
-    for (let i = 0; i <= n; i++) {
-      const v = i * minor, a = ang(v / max), cos = Math.cos(a), sin = Math.sin(a);
-      const major = Math.abs(v / step - Math.round(v / step)) < 1e-6;
-      ctx.lineWidth = major ? 4 : 2;
-      const r0 = major ? DIAL_R - 44 : DIAL_R - 36, r1 = DIAL_R - 26;
-      ctx.beginPath(); ctx.moveTo(cx + cos * r0, cy + sin * r0); ctx.lineTo(cx + cos * r1, cy + sin * r1); ctx.stroke();
-      if (major) ctx.fillText(String(v), cx + cos * (DIAL_R - 70), cy + sin * (DIAL_R - 70));
-    }
-    ctx.font = '600 15px sans-serif'; ctx.fillStyle = '#9a9384';
-    ctx.fillText('O U T B A C K', cx, cy - 50);
-    ctx.font = '20px sans-serif'; ctx.fillStyle = '#c9c1ae';
-    ctx.fillText(label, cx, cy + 56);
-    ctx.fillStyle = '#050506'; ctx.strokeStyle = '#4a4d52'; ctx.lineWidth = 2; // digital window
-    ctx.fillRect(cx - 50, cy + 72, 100, 42); ctx.strokeRect(cx - 50, cy + 72, 100, 42);
-  };
-  {
-    const f = faceCanvas.getContext('2d');
-    f.fillStyle = '#050506';
-    f.fillRect(0, 0, GW, GH);
-    paintDial(f, DIALS[0], { max: maxKmh, step: 20, minor: 10, label: 'km/h' });
-    paintDial(f, DIALS[1], { max: 8, step: 1, minor: 0.5, red: 6.5, label: 'rpm x 1000' });
-  }
-
-  const needle = ({ cx, cy }, fraction) => {
-    g.save();
-    g.translate(cx, cy);
-    g.rotate(ang(Math.min(Math.max(fraction, 0), 1.02)));
-    g.fillStyle = '#ff5a1f';
-    g.beginPath();
-    g.moveTo(-34, 0); g.lineTo(0, -5); g.lineTo(DIAL_R - 32, -1.5); g.lineTo(DIAL_R - 32, 1.5); g.lineTo(0, 5);
-    g.closePath(); g.fill();
-    g.restore();
-    g.fillStyle = '#2a2b2e'; g.strokeStyle = '#9aa1a8'; g.lineWidth = 3;
-    g.beginPath(); g.arc(cx, cy, 13, 0, TAU); g.fill(); g.stroke();
+  const drawDigitalCluster = (kmh, rpm, gear, assist) => {
+    const c = gaugeCanvas.getContext('2d');
+    const grad = c.createLinearGradient(0, 0, GW, GH);
+    grad.addColorStop(0, '#09131f'); grad.addColorStop(0.55, '#101c2a'); grad.addColorStop(1, '#08111d');
+    c.clearRect(0, 0, GW, GH);
+    c.fillStyle = grad; c.fillRect(0, 0, GW, GH);
+    c.strokeStyle = '#1d3b55'; c.lineWidth = 3;
+    c.strokeRect(7, 7, GW - 14, GH - 14);
+    // Status row.
+    c.fillStyle = '#8fa6b9'; c.font = '600 22px sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillText('TRAILBOUND  •  4WD', 34, 34);
+    c.textAlign = 'right'; c.fillStyle = '#79c7e8';
+    c.fillText(assist?.cruiseKmh > 0 ? `CRUISE ${Math.round(assist.cruiseKmh)} km/h` : 'OFF-ROAD MODE', GW - 34, 34);
+    // Large digital speed readout.
+    c.fillStyle = '#f4f8fb'; c.font = '300 128px Arial, sans-serif'; c.textAlign = 'left';
+    c.fillText(String(Math.round(kmh)), 46, 184);
+    c.fillStyle = '#91a7ba'; c.font = '600 27px sans-serif';
+    c.fillText('km/h', 52, 229);
+    // Gear and drive mode.
+    c.fillStyle = '#0d2638'; roundRect(c, 49, 253, 120, 43, 12); c.fill();
+    c.strokeStyle = '#2b759e'; c.lineWidth = 2; c.stroke();
+    c.fillStyle = '#70d5ff'; c.font = 'bold 26px sans-serif'; c.textAlign = 'center';
+    c.fillText(gear, 109, 275);
+    c.fillStyle = '#9bb0c1'; c.font = '17px sans-serif'; c.textAlign = 'left';
+    c.fillText('TRANSMISSION', 184, 276);
+    // Speed strip.
+    c.fillStyle = '#23384a'; c.fillRect(50, 309, 420, 5);
+    c.fillStyle = '#4eb9ec'; c.fillRect(50, 309, 420 * Math.min(1, kmh / maxKmh), 5);
+    // Right-side tachometer arc and readout.
+    const cx = 730, cy = 177, r = 112;
+    c.beginPath(); c.arc(cx, cy, r, Math.PI * 0.78, Math.PI * 2.22); c.strokeStyle = '#263d51'; c.lineWidth = 17; c.lineCap = 'round'; c.stroke();
+    c.beginPath(); c.arc(cx, cy, r, Math.PI * 0.78, Math.PI * (0.78 + 1.44 * Math.min(1, rpm))); c.strokeStyle = rpm > 0.82 ? '#f4aa50' : '#3caddd'; c.lineWidth = 17; c.stroke();
+    c.fillStyle = '#dce8f0'; c.font = '600 46px sans-serif'; c.textAlign = 'center';
+    c.fillText((rpm * 8.0).toFixed(1), cx, cy + 5);
+    c.fillStyle = '#8ba3b5'; c.font = '18px sans-serif'; c.fillText('x1000 rpm', cx, cy + 36);
+    c.fillStyle = '#81a7bf'; c.font = '20px sans-serif'; c.textAlign = 'right';
+    c.fillText('ENGINE', GW - 36, 280);
+    // Assist state strip.
+    const lane = assist?.lka && assist.lka !== 'off' ? assist.lka.toUpperCase() : 'LANE ASSIST OFF';
+    c.textAlign = 'left'; c.font = '600 18px sans-serif';
+    c.fillStyle = assist?.lka === 'active' || assist?.lka === 'assist' ? '#61dc9a' : '#d8b36a';
+    c.fillText(lane, 510, 300);
   };
 
-  // Driver-assist telltales painted over the dials: a green marker on the speedometer at the cruise set speed, the set
-  // speed in the brand label slot, and a lane icon between the dials (green = steering, amber = needs you).
-  const LANE_COLOUR = { active: '#4ce07a', assist: '#4ce07a', override: '#ffbf3a', unavailable: '#ffbf3a', standby: '#7d8590' };
-  const drawAssist = ({ cruiseKmh = 0, cruiseActive = false, lka = 'off' }) => {
-    const { cx, cy } = DIALS[0];
-    if (cruiseKmh > 0) {
-      const colour = cruiseActive ? '#4ce07a' : '#7d8590';
-      g.fillStyle = '#0c0c0e';
-      g.fillRect(cx - 62, cy - 62, 124, 24);
-      g.fillStyle = colour;
-      g.font = 'bold 20px sans-serif';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText('CRUISE ' + Math.round(cruiseKmh), cx, cy - 50);
-      const a = ang(Math.min(1, cruiseKmh / maxKmh)), cos = Math.cos(a), sin = Math.sin(a);
-      g.save();
-      g.translate(cx + cos * (DIAL_R - 20), cy + sin * (DIAL_R - 20));
-      g.rotate(a);
-      g.beginPath(); g.moveTo(10, 0); g.lineTo(-8, -9); g.lineTo(-8, 9); g.closePath();
-      g.fillStyle = colour; g.fill();
-      g.restore();
-    }
-    if (lka !== 'off') {
-      const colour = LANE_COLOUR[lka] || LANE_COLOUR.standby, x = GW / 2, y = GH - 40;
-      g.strokeStyle = colour; g.fillStyle = colour; g.lineWidth = 6; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(x - 30, y + 26); g.lineTo(x - 11, y - 34); g.moveTo(x + 30, y + 26); g.lineTo(x + 11, y - 34); g.stroke();
-      g.lineWidth = 4; g.setLineDash([9, 9]);
-      g.beginPath(); g.moveTo(x, y + 26); g.lineTo(x, y - 30); g.stroke();
-      g.setLineDash([]);
-      g.lineCap = 'butt';
-    }
-  };
-
-  // The dashboard screen: dark rounded display, header with speed, a big square map, cruise / lane chips.
+  // Main display is a widescreen navigation interface with trip data and a live map viewport.
   let navClock = 1;
   const nctx = navCanvas.getContext('2d');
   const roundRect = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
   const paintNav = (state, assist) => {
-    const W = NAV_PX, m = 14, top = 60;
-    nctx.clearRect(0, 0, W, W);
-    roundRect(nctx, 0, 0, W, W, 36); nctx.fillStyle = '#0b0e13'; nctx.fill();
-    // header
-    nctx.fillStyle = '#7f8a99'; nctx.font = 'bold 26px sans-serif'; nctx.textBaseline = 'middle'; nctx.textAlign = 'left';
-    nctx.fillText('NAVIGATION', 30, 31);
-    nctx.fillStyle = '#ffffff'; nctx.textAlign = 'right'; nctx.font = 'bold 34px sans-serif';
-    nctx.fillText(Math.round(Math.abs(state.v) * 3.6) + ' km/h', W - 30, 31);
-    // map
+    const W = NAV_W, H = NAV_H, left = 360, margin = 16;
+    nctx.clearRect(0, 0, W, H);
+    roundRect(nctx, 0, 0, W, H, 28); nctx.fillStyle = '#0b1119'; nctx.fill();
+    // Top bar and app label.
+    nctx.fillStyle = '#9cabb9'; nctx.font = '600 22px sans-serif'; nctx.textBaseline = 'middle'; nctx.textAlign = 'left';
+    nctx.fillText('OUTBACK HAUL', 28, 29);
+    nctx.fillStyle = '#6f8293'; nctx.font = '17px sans-serif';
+    nctx.fillText('CONNECTED  •  TRAIL NAVIGATION', 220, 29);
+    nctx.textAlign = 'right'; nctx.fillStyle = '#dbe6ed'; nctx.font = '600 23px sans-serif';
+    nctx.fillText(`${Math.round(Math.abs(state.v) * 3.6)} km/h`, W - 30, 29);
+    // Driver information column.
+    roundRect(nctx, margin, 58, left - 24, H - 76, 18); nctx.fillStyle = '#111d29'; nctx.fill();
+    nctx.fillStyle = '#7e9bb0'; nctx.font = '600 17px sans-serif'; nctx.textAlign = 'left';
+    nctx.fillText('DRIVE STATUS', 38, 88);
+    nctx.fillStyle = '#ffffff'; nctx.font = '300 68px Arial, sans-serif';
+    nctx.fillText(String(Math.round(Math.abs(state.v) * 3.6)), 38, 170);
+    nctx.fillStyle = '#9bb1c2'; nctx.font = '19px sans-serif'; nctx.fillText('km/h', 42, 202);
+    const gear = state.v < -0.5 ? 'R' : Math.abs(state.v) < 0.5 ? 'N' : 'D';
+    roundRect(nctx, 38, 228, 66, 52, 10); nctx.fillStyle = '#173a50'; nctx.fill();
+    nctx.fillStyle = '#75d1fa'; nctx.font = 'bold 30px sans-serif'; nctx.textAlign = 'center'; nctx.fillText(gear, 71, 254);
+    nctx.fillStyle = '#9bb1c2'; nctx.font = '17px sans-serif'; nctx.textAlign = 'left';
+    nctx.fillText('4WD  •  ALL TERRAIN', 121, 254);
+    nctx.fillStyle = '#6e8799'; nctx.font = '16px sans-serif';
+    nctx.fillText(assist?.cruiseKmh > 0 ? `CRUISE ${Math.round(assist.cruiseKmh)} km/h` : 'CRUISE STANDBY', 38, 315);
+    // Six restrained app tiles in the middle, like a modern infotainment home screen.
+    const tileX = left + 18, tileY = 78, tileW = 146, tileH = 112, tileGap = 14;
+    const tiles = [['⌖', 'NAVIGATION'], ['4×4', 'DRIVE MODE'], ['◉', 'CAMERAS'], ['♫', 'AUDIO'], ['⚙', 'SETTINGS'], ['i', 'STATUS']];
+    tiles.forEach(([symbol, label], i) => {
+      const x = tileX + (i % 3) * (tileW + tileGap), y = tileY + Math.floor(i / 3) * (tileH + 14);
+      roundRect(nctx, x, y, tileW, tileH, 14); nctx.fillStyle = '#142331'; nctx.fill();
+      nctx.strokeStyle = '#263e50'; nctx.lineWidth = 2; nctx.stroke();
+      nctx.fillStyle = '#91d8f4'; nctx.font = symbol.length > 1 ? 'bold 27px sans-serif' : '36px sans-serif';
+      nctx.textAlign = 'center'; nctx.fillText(symbol, x + tileW / 2, y + 46);
+      nctx.fillStyle = '#a7b8c5'; nctx.font = '600 14px sans-serif'; nctx.fillText(label, x + tileW / 2, y + 83);
+    });
+    // A square live minimap remains legible rather than being stretched across the widescreen panel.
     navDraw(mapCanvas.getContext('2d'), mapCanvas.width);
-    nctx.save();
-    roundRect(nctx, m, top, W - 2 * m, W - top - m, 24); nctx.clip();
-    nctx.fillStyle = '#16120d'; nctx.fillRect(m, top, W - 2 * m, W - top - m);
-    nctx.drawImage(mapCanvas, m, top + (W - top - m - mapCanvas.height) / 2);
+    const mapX = W - NAV_MAP_SIZE - 22, mapY = 58, mapSize = H - 76;
+    roundRect(nctx, mapX, mapY, mapSize, mapSize, 18); nctx.save(); nctx.clip();
+    nctx.fillStyle = '#111820'; nctx.fillRect(mapX, mapY, mapSize, mapSize);
+    nctx.drawImage(mapCanvas, mapX + 6, mapY + 6, mapSize - 12, mapSize - 12);
     nctx.restore();
-    roundRect(nctx, m, top, W - 2 * m, W - top - m, 24); nctx.lineWidth = 3; nctx.strokeStyle = '#2b323d'; nctx.stroke();
-    // assist chips along the bottom of the map
-    const chips = [];
-    if (assist?.cruiseKmh > 0) chips.push([`CRUISE ${Math.round(assist.cruiseKmh)}`, assist.cruiseActive ? '#2fbf64' : '#69727e']);
-    if (assist && assist.lka !== 'off') chips.push(['LANE', assist.lka === 'active' ? '#2fbf64' : assist.lka === 'standby' ? '#69727e' : '#e0a21f']);
-    let x = m + 14;
-    nctx.font = 'bold 26px sans-serif'; nctx.textAlign = 'left';
-    for (const [label, colour] of chips) {
-      const w = nctx.measureText(label).width + 26;
-      roundRect(nctx, x, W - m - 54, w, 40, 20); nctx.fillStyle = colour; nctx.fill();
-      nctx.fillStyle = '#04120a'; nctx.fillText(label, x + 13, W - m - 33);
-      x += w + 10;
-    }
+    roundRect(nctx, mapX, mapY, mapSize, mapSize, 18); nctx.strokeStyle = '#354858'; nctx.lineWidth = 2; nctx.stroke();
   };
 
   let sinceDraw = 1, shownKmh = 0, shownRpm = 0.12;
@@ -426,18 +479,7 @@ export function createCockpit(def, navDraw, mirrorTexture) {
 
     shownKmh += (kmh - shownKmh) * 0.3;
     shownRpm += (rpm - shownRpm) * 0.3;
-    g.drawImage(faceCanvas, 0, 0);
-    needle(DIALS[0], shownKmh / maxKmh);
-    needle(DIALS[1], shownRpm * 0.9);
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = '#efe6d2';
-    g.font = 'bold 34px monospace';
-    g.fillText(Math.round(shownKmh), DIALS[0].cx, DIALS[0].cy + 94);
-    g.fillStyle = '#ffcf5a';
-    g.font = 'bold 30px monospace';
-    g.fillText(state.v < -0.5 ? 'R' : Math.abs(state.v) < 0.5 ? 'N' : 'D' + (gear + 1), DIALS[1].cx, DIALS[1].cy + 94);
-    if (assist) drawAssist(assist);
+    drawDigitalCluster(shownKmh, shownRpm, state.v < -0.5 ? 'R' : Math.abs(state.v) < 0.5 ? 'N' : 'D' + (gear + 1), assist);
     gaugeTex.needsUpdate = true;
     if (navTex) {
       navClock += dt;

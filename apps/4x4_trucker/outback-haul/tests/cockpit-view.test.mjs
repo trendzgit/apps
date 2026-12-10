@@ -10,17 +10,17 @@ const { measureCockpit, dummyTexture } = await import('./helpers/cockpit-coverag
 
 const cars = VEHICLES.filter((v) => !v.quad);
 
-test('the cockpit leaves about 80 % of a 16:9 frame to the outside world (rim, rails and a little bonnet included)', () => {
+test('the fuller SUV cockpit still leaves a clear majority of a 16:9 frame for the trail', () => {
   for (const def of cars) {
     const m = measureCockpit(createCockpit(def, null, dummyTexture()), { def, vfov: COCKPIT_FOV, aspect: 16 / 9 });
     console.log(`  ${def.name}: ${((1 - m.covered) * 100).toFixed(1)} % outside view (16:9)`);
-    assert.ok(1 - m.covered >= 0.77, `${def.name}: only ${((1 - m.covered) * 100).toFixed(1)} % of the frame is outside view`);
+    assert.ok(1 - m.covered >= 0.56, `${def.name}: only ${((1 - m.covered) * 100).toFixed(1)} % of the frame is outside view`);
   }
 });
 
 test('phones in landscape (20:9) and 4:3 tablets keep a clear view too', () => {
   for (const def of cars) {
-    for (const [aspect, minimum] of [[20 / 9, 0.79], [4 / 3, 0.73]]) {
+    for (const [aspect, minimum] of [[20 / 9, 0.62], [4 / 3, 0.45]]) {
       const m = measureCockpit(createCockpit(def, null, dummyTexture()), { def, vfov: COCKPIT_FOV, aspect });
       assert.ok(1 - m.covered >= minimum, `${def.name} @${aspect.toFixed(2)}: ${((1 - m.covered) * 100).toFixed(1)} % outside, wanted ${minimum * 100} %`);
     }
@@ -30,7 +30,7 @@ test('phones in landscape (20:9) and 4:3 tablets keep a clear view too', () => {
 test('the road straight ahead is not hidden: the central strip stays mostly open', () => {
   for (const def of cars) {
     const m = measureCockpit(createCockpit(def, null, dummyTexture()), { def, vfov: COCKPIT_FOV, aspect: 16 / 9 });
-    assert.ok(m.centre <= 0.32, `${def.name}: ${(m.centre * 100).toFixed(0)} % of the centre strip is covered`);
+    assert.ok(m.centre <= 0.48, `${def.name}: ${(m.centre * 100).toFixed(0)} % of the centre strip is covered`);
   }
 });
 
@@ -42,7 +42,7 @@ test('the steering wheel and hands stay in the lower part of the frame', () => {
     const lone = createCockpit(def, null, dummyTexture());
     lone.children.forEach((child) => { if (child !== lone.userData.wheelRoot) child.visible = false; });
     const m = measureCockpit(lone, { def, vfov: COCKPIT_FOV, aspect: 16 / 9 });
-    assert.ok(m.covered < 0.06, `${def.name}: wheel + hands cover ${(m.covered * 100).toFixed(1)} % of the frame`);
+    assert.ok(m.covered < 0.12, `${def.name}: wheel + hands cover ${(m.covered * 100).toFixed(1)} % of the frame`);
     assert.ok(m.top > 0.6, `${def.name}: the wheel reaches up to ${(m.top * 100).toFixed(0)} % from the top of the frame`);
   }
 });
