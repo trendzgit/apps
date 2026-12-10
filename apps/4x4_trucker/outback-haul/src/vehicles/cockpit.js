@@ -30,7 +30,7 @@ export const COCKPIT_LAYER = 1;
 const DASH_DROP = 0.32; // top of the dash below the driver's eye (m)
 const BONNET_FALL = 17 * DEG;
 /** How far behind the design eye point the camera sits (m), so the wheel is not pushed to the edge of the frame. */
-const VIEW_BACK = 0.15;
+const VIEW_BACK = 0.10;
 
 /**
  * Where the first-person camera sits in vehicle space: on the centre line of the car, like a photo taken from the
