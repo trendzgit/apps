@@ -2,6 +2,7 @@
 // Every visible, opaque triangle of the cockpit is projected through the same camera the game uses and rasterised
 // to a coarse grid; transparent glass is ignored. Used by tests/cockpit-view.test.mjs and handy when tuning the dash.
 import { PerspectiveCamera, Texture, Vector3, Vector4, Matrix4 } from 'three';
+import { cockpitEye } from '../../src/vehicles/cockpit.js';
 
 const NEAR = 0.05;
 
@@ -28,9 +29,9 @@ function clipNear(poly) {
 export function measureCockpit(group, { def, vfov = 74, aspect = 16 / 9, width = 320 } = {}) {
   const height = Math.round(width / aspect);
   const camera = new PerspectiveCamera(vfov, aspect, NEAR, 12);
-  const seatX = def.quad ? 0 : -0.36;
-  camera.position.set(seatX, def.eye[0], def.eye[1]);
-  camera.lookAt(seatX, def.eye[0], def.eye[1] + 10); // level, like the game's interior pass
+  const [ex, ey, ez] = cockpitEye(def);
+  camera.position.set(ex, ey, ez);
+  camera.lookAt(ex, ey, ez + 10); // level, like the game's interior pass
   camera.updateMatrixWorld(true);
   camera.updateProjectionMatrix();
   group.updateMatrixWorld(true);

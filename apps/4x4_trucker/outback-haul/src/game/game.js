@@ -597,20 +597,6 @@ export function createGame() {
     },
   });
 
-  cameraRig.onWheelControl = (action) => {
-    if (action === 'toggleCruise') {
-      if (gameMode !== 'vehicle') return hud.toast('Cruise control works while driving');
-      assist.toggleCruise(state.v);
-    } else if (action === 'cruiseUp') {
-      if (gameMode === 'vehicle') assist.adjustCruise(5);
-    } else if (action === 'cruiseDown') {
-      if (gameMode === 'vehicle') assist.adjustCruise(-5);
-    } else if (action === 'toggleLane') {
-      if (gameMode !== 'vehicle') return hud.toast('Lane assist works while driving');
-      assist.toggleLane(map?.laneGuide || null);
-    }
-  };
-
   $('nx').onclick = () => { hud.hideLevelComplete(); jobs.start(activePlayer()); };
   $('fr').onclick = () => hud.hideLevelComplete();
 
@@ -637,7 +623,7 @@ export function createGame() {
       audio.update(def, state, throttle, surface);
       const assistInfo = assist.info;
       hud.setAssist(assistInfo);
-      cameraRig.update(dt, { def, visual, state, surface, heightAt: map.heightAt, throttle, assist: assistInfo });
+      cameraRig.update(dt, { def, visual, state, surface, heightAt: map.heightAt, throttle, assist: assistInfo, clock: atmosphere.clockText });
       const forwardX = Math.sin(state.h), forwardZ = Math.cos(state.h);
       const rightX = Math.cos(state.h), rightZ = -Math.sin(state.h);
       const rearAxle = def.length * (def.wheelFactor ?? 0.32);

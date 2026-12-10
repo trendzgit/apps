@@ -1,6 +1,6 @@
-import { Group, Vector2, Vector3, Quaternion, Euler, PerspectiveCamera, WebGLRenderTarget, Raycaster } from 'three';
+import { Group, Vector3, Quaternion, Euler, PerspectiveCamera, WebGLRenderTarget } from 'three';
 import { LOW_QUALITY } from '../config.js';
-import { COCKPIT_LAYER } from '../vehicles/cockpit.js';
+import { COCKPIT_LAYER, cockpitEye } from '../vehicles/cockpit.js';
 import { clamp } from '../util/math.js';
 
 /** Smooth, band-limited noise in about [-0.6, 0.6] (three summed sines). Unlike per-frame random(), it reads as motion. */
@@ -17,8 +17,6 @@ const HORIZON_BIAS = 7 * Math.PI / 180;
 
 /** Vertical field of view inside the car. Wider than before (70): the same interior takes less of the frame. */
 export const COCKPIT_FOV = 74;
-/** Lateral framing offset: moves the driver's wheel/cluster left on screen without moving the cabin itself. */
-export const COCKPIT_LATERAL_FRAMING = 0.20;
 
 const MODES = ['Chase camera', 'Bonnet camera', 'Cockpit camera: drag to look around', 'Dashboard camera'];
 const FOOT_CAMERA_STORAGE_KEY = 'outback-haul-foot-camera';
@@ -42,11 +40,6 @@ export class CameraRig {
     this.shake = 0;
     this.look = { yaw: 0, pitch: 0 };
     this.drag = { on: false, id: 0, x: 0, y: 0 };
-    this.wheelControlRaycaster = new Raycaster();
-    this.wheelControlRaycaster.layers.set(COCKPIT_LAYER);
-    this.wheelControlPointer = new Vector2();
-    this.wheelControls = null;
-    this.onWheelControl = null;
     this.smooth = { y: 0, pitch: 0 };
     this.onFoot = false;
     this.footYaw = 0;
@@ -89,35 +82,6 @@ export class CameraRig {
 
     const dom = stage.renderer.domElement;
     dom.addEventListener('pointerdown', (e) => {
-      // The wheel's button pads are real raycast targets in cockpit view. Clicking their
-      // textured faces invokes the same assist actions as the existing HUD/keyboard controls.
-      if (!this.onFoot && this.mode === 2 && this.wheelControls) {
-        const rect = dom.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          this.wheelControlPointer.set(
-            ((e.clientX - rect.left) / rect.width) * 2 - 1,
-            -((e.clientY - rect.top) / rect.height) * 2 + 1,
-          );
-          this.anchor.updateMatrixWorld(true);
-          this.cockpitCamera.updateMatrixWorld(true);
-          this.wheelControlRaycaster.setFromCamera(this.wheelControlPointer, this.cockpitCamera);
-          const targets = [this.wheelControls.cruise, this.wheelControls.laneAssist].filter(Boolean);
-          const hit = this.wheelControlRaycaster.intersectObjects(targets, true)
-            .find((item) => item.object.userData.control);
-          if (hit) {
-            let action = hit.object.userData.control;
-            if (action === 'cruise' && hit.uv) {
-              action = hit.uv.x < 0.34 ? 'cruiseDown' : hit.uv.x > 0.66 ? 'cruiseUp' : 'toggleCruise';
-            } else if (action === 'laneAssist') {
-              action = 'toggleLane';
-            }
-            this.onWheelControl?.(action);
-            this.drag.on = false;
-            e.preventDefault();
-            return;
-          }
-        }
-      }
       this.drag.on = true;
       this.drag.id = e.pointerId;
       this.drag.x = e.clientX;
@@ -283,7 +247,7 @@ export class CameraRig {
     if (next) this.anchor.add(next);
   }
 
-  update(dt, { def, visual, state, surface, heightAt, throttle, assist = null }) {
+  update(dt, { def, visual, state, surface, heightAt, throttle, assist = null, clock = '' }) {
     const { camera } = this.stage;
     const mode = this.mode;
     const heading = [Math.sin(state.h), Math.cos(state.h)];
@@ -326,9 +290,7 @@ export class CameraRig {
 
       const local =
         mode === 3 ? [driverX * 0.4, eye[0] - 0.08, eye[1] + 0.3]
-        // A small passenger-side eye offset places the steering wheel and driver display farther
-        // left in the viewport, closer to the left-hand-drive reference composition.
-        : mode === 2 ? [driverX + COCKPIT_LATERAL_FRAMING, eye[0], eye[1]]
+        : mode === 2 ? cockpitEye(def)
         : [0, eye[0] - 0.05, eye[1] + def.length * 0.38];
       if (mode > 1) {
         local[0] -= this.latLP * 0.0022;
@@ -368,8 +330,7 @@ export class CameraRig {
       visual.group.traverse((o) => { if (o.isMesh && !o.userData.hidden) o.visible = !inside; });
     }
     if (mode > 1 && visual.cockpit) {
-      this.wheelControls = visual.cockpit.userData.wheelControls || null;
-      visual.cockpit.userData.update(state, throttle, dt, assist);
+      visual.cockpit.userData.update(state, throttle, dt, assist, clock);
       if (visual.cockpit.userData.wheelRoot) visual.cockpit.userData.wheelRoot.visible = mode === 2;
     }
 
