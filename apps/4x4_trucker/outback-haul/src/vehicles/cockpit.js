@@ -104,25 +104,42 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
   } else {
     const baseZ = eyeZ + 0.95; // base of the windscreen
     const topZ = eyeZ + 1.2;
-    const topY = eyeY + 1.3; // far above the frame: the roof line and header are never in view
-    const midZ = (topZ + baseZ) / 2;
+    // Keep the roof header safely inside a 16:9 laptop frame, not just ultrawide/mobile aspect ratios.
+    const topY = eyeY + 0.48;
     const pillarY0 = baseY - 0.14; // the pillars start inside the cowl, so they never float above the dash line
-    const slope = Math.atan2(topY - pillarY0, topZ - baseZ);
-    const glassLen = Math.hypot(topY - pillarY0, topZ - baseZ);
 
     box(2 * halfW - 0.05, 0.1, 0.5, dark, 0, baseY - 0.05, eyeZ + 0.78, DASH_SLOPE); // dash top: a thin, low, sloped shell
+    // Wider upper windshield header, tied directly into both A-pillars.
+    box(2 * (halfW + 0.18), 0.075, 0.09, dark, 0, topY, topZ);
+    // A fuller lower dash fascia gives the map display a real integrated dashboard to sit in.
+    box(2 * halfW - 0.08, 0.22, 0.16, slate, 0, baseY - 0.12, eyeZ + 0.68);
     box(2 * halfW - 0.3, 0.01, 0.025, paint, 0, baseY - 0.004, eyeZ + 0.58); // body-colour trim strip
     // Instrument cluster: a small hooded display right behind the wheel, seen through its upper opening.
     const clusterY = eyeY - 0.385, clusterZ = eyeZ + 0.74;
     box(CLUSTER_W + 0.03, CLUSTER_H + 0.03, 0.05, dark, seatX, clusterY, clusterZ + 0.04); // housing
     box(CLUSTER_W + 0.03, 0.012, 0.09, dark, seatX, clusterY + CLUSTER_H / 2 + 0.018, clusterZ + 0.0, -0.25); // brow
     screen(seatX, clusterY, clusterZ, CLUSTER_W, CLUSTER_H, gaugeTex);
-    // Centre screen: a small slanted tablet low on the dash.
-    box(0.2, 0.07, 0.04, dark, 0.14, baseY + 0.025, eyeZ + 0.9);
-    screen(0.14, baseY + 0.03, eyeZ + 0.878, 0.17, 0.062, navTex, 0.3);
-    // Rear-view mirror: small, high and out of the road view.
-    const mirrorY = eyeY + 0.42, mirrorZ = baseZ + 0.05;
-    box(0.025, topY - mirrorY, 0.025, dark, 0, (topY + mirrorY) / 2, mirrorZ + 0.01); // stalk up out of frame
+    // Proper square navigation unit. Housing and glass share the same tilt/yaw so the bezel cannot mask the map.
+    const navX = 0.14, navY = baseY + 0.22, navZ = eyeZ + 1.08;
+    const navTilt = Math.atan2(eyeY - navY, navZ - eyeZ);
+    const navYaw = Math.PI + Math.atan2(navX - seatX, navZ - eyeZ);
+    const navUnit = new Group();
+    navUnit.position.set(navX, navY, navZ);
+    navUnit.rotation.set(-navTilt, navYaw, 0);
+    navUnit.add(new Mesh(new BoxGeometry(0.5, 0.5, 0.075), black));
+    const navFace = new Mesh(
+      new PlaneGeometry(0.42, 0.42),
+      new MeshBasicMaterial({ map: navTex, toneMapped: false, side: DoubleSide }),
+    );
+    navFace.position.z = 0.039; // just in front of the housing's face, with no z-fighting
+    navUnit.add(navFace);
+    group.add(navUnit);
+
+    // Compact rear-view mirror: original mirror and reflection dimensions are deliberately preserved.
+    const mirrorY = eyeY + 0.31, mirrorZ = baseZ + 0.1;
+    const mirrorStalkLength = Math.hypot(topY - mirrorY, topZ - mirrorZ);
+    const mirrorStalkAngle = Math.atan2(topZ - mirrorZ, topY - mirrorY);
+    box(0.025, mirrorStalkLength, 0.025, dark, 0, (topY + mirrorY) / 2, (topZ + mirrorZ) / 2, mirrorStalkAngle);
     box(0.18, 0.066, 0.025, dark, 0, mirrorY, mirrorZ + 0.01); // mirror housing
     if (mirrorTexture) {
       // 0.16 x 0.06 matches the 256 x 96 render target, so the reflection is not stretched
@@ -162,14 +179,8 @@ export function createCockpit(def, minimapCanvas, mirrorTexture) {
     box(0.5, 0.62, 0.12, seat, -seatX, baseY - 0.1, eyeZ - 0.42);
     box(0.26, 0.16, 0.1, seat, -seatX, baseY + 0.3, eyeZ - 0.42);
 
-    // barely-there windscreen tint
-    const pane = new Mesh(
-      new PlaneGeometry(2 * halfW - 0.1, glassLen),
-      new MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.05, depthWrite: false, side: DoubleSide }),
-    );
-    pane.position.set(0, (pillarY0 + topY) / 2, midZ);
-    pane.rotation.set(-(Math.PI / 2 - slope), Math.PI, 0);
-    group.add(pane);
+    // No full-surface translucent pane: the old low-opacity plane produced a visible rectangular tint
+    // across bright skies. The open windscreen frame stays clean and unobstructed.
 
     // Steering wheel and the driver's hands: smaller, thin-rimmed and set low so the road stays visible; the dials
     // show through its upper opening. wheelRoot is hidden as a whole in the dashboard camera.
