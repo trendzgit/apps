@@ -218,7 +218,8 @@ export function createCockpit(def, navDraw, mirrorTexture) {
       // A real SUV-style wing mirror: short swept mount, softly rounded housing and a separate glass face.
       // It sits high and far outboard, close to the A-pillar, instead of floating in the middle of the side window.
       const mx = side * (halfW + 0.27);
-      const my = eyeY + 0.10;
+      // Lower the mirrors toward the middle/lower windshield line, rather than floating near the roof.
+      const my = eyeY - 0.14;
       const mz = eyeZ + 0.98;
       const mountStart = new Vector3(side * (halfW + 0.015), my - 0.045, mz - 0.12);
       const mountEnd = new Vector3(mx - side * 0.045, my - 0.005, mz - 0.045);

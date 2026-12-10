@@ -17,6 +17,8 @@ const HORIZON_BIAS = 7 * Math.PI / 180;
 
 /** Vertical field of view inside the car. Wider than before (70): the same interior takes less of the frame. */
 export const COCKPIT_FOV = 74;
+/** Lateral framing offset: moves the driver's wheel/cluster left on screen without moving the cabin itself. */
+export const COCKPIT_LATERAL_FRAMING = 0.20;
 
 const MODES = ['Chase camera', 'Bonnet camera', 'Cockpit camera: drag to look around', 'Dashboard camera'];
 const FOOT_CAMERA_STORAGE_KEY = 'outback-haul-foot-camera';
@@ -324,7 +326,9 @@ export class CameraRig {
 
       const local =
         mode === 3 ? [driverX * 0.4, eye[0] - 0.08, eye[1] + 0.3]
-        : mode === 2 ? [driverX, eye[0], eye[1]]
+        // A small passenger-side eye offset places the steering wheel and driver display farther
+        // left in the viewport, closer to the left-hand-drive reference composition.
+        : mode === 2 ? [driverX + COCKPIT_LATERAL_FRAMING, eye[0], eye[1]]
         : [0, eye[0] - 0.05, eye[1] + def.length * 0.38];
       if (mode > 1) {
         local[0] -= this.latLP * 0.0022;

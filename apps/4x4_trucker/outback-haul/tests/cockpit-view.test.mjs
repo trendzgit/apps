@@ -73,7 +73,8 @@ test('SUV cockpit keeps slim A-pillars and mirrors near the outer windshield cor
     assert.equal(mirrors?.length, 2, `${def.name}: both wing mirrors are present`);
     for (const mirror of mirrors) {
       assert.ok(mirror.housing.position.z > def.eye[1] + 0.8, `${def.name}: mirror sits near the windshield corners`);
-      assert.ok(mirror.glass.position.y > def.eye[0] - 0.05, `${def.name}: mirror is not buried low in the door`);
+      assert.ok(mirror.glass.position.y > def.eye[0] - 0.22, `${def.name}: mirror remains above the door beltline`);
+      assert.ok(Math.abs(mirror.glass.position.y - (def.eye[0] - 0.14)) < 1e-6, `${def.name}: mirror is lowered to the revised eye-line`);
     }
     assert.ok(group.getObjectByName('cockpit-windscreen-header'));
   }
