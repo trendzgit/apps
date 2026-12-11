@@ -14,7 +14,7 @@ import { EngineAudio } from '../engine/audio.js';
 import { DustParticles } from '../engine/particles.js';
 import { VEHICLES, createStreetVehicleDef } from '../vehicles/vehicleDefs.js';
 import { createVehicleVisual, tryLoadGlb } from '../vehicles/vehicleModels.js';
-import { createCockpit } from '../vehicles/cockpit.js';
+import { createCockpit } from '../vehicles/cockpit.js?v=clear-windshield-20261211';
 import { MAPS, getMap } from '../maps/index.js';
 import { MAP_LINKS, edgeCrossed, arrivalPoint, drivableArrival } from '../maps/edges.js';
 import { loadSave, persist, mapProgress } from './save.js';

@@ -6,6 +6,8 @@ import {
 import { phong } from '../util/materials.js';
 
 const DEG = Math.PI / 180;
+// Keep the windshield clear. Raise this above 0 only when a visible tint is explicitly wanted.
+const WINDSHIELD_TINT_OPACITY = 0.0;
 const TAU = Math.PI * 2;
 const AXIS_X = new Vector3(1, 0, 0), AXIS_Y = new Vector3(0, 1, 0), AXIS_Z = new Vector3(0, 0, 1);
 
@@ -454,8 +456,10 @@ export function createCockpit(def, navDraw, mirrorTextures) {
     // Light neutral-white windscreen tint: visible against the sky, but still transparent for road visibility.
     const glassPane = new Mesh(
       new PlaneGeometry(2 * halfW - 0.1, glassLen),
-      new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.24, depthWrite: false, side: DoubleSide }),
+      new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: WINDSHIELD_TINT_OPACITY, depthWrite: false, side: DoubleSide }),
     );
+    glassPane.name = 'cockpit-windshield-clear-pane';
+    glassPane.visible = WINDSHIELD_TINT_OPACITY > 0; // zero opacity means no windshield overlay is drawn
     glassPane.position.set(0, (pillarY0 + topY) / 2, midZ);
     // Match the glass to the A-pillars: its upper edge leans rearward into the cabin.
     glassPane.rotation.set(windshieldLean, Math.PI, 0);
