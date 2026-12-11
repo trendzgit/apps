@@ -454,7 +454,7 @@ export function createCockpit(def, navDraw, mirrorTextures) {
     // Light neutral-white windscreen tint: visible against the sky, but still transparent for road visibility.
     const glassPane = new Mesh(
       new PlaneGeometry(2 * halfW - 0.1, glassLen),
-      new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.24, depthWrite: false, side: DoubleSide }),
+      new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, depthWrite: false, side: DoubleSide }),
     );
     glassPane.position.set(0, (pillarY0 + topY) / 2, midZ);
     // Match the glass to the A-pillars: its upper edge leans rearward into the cabin.
