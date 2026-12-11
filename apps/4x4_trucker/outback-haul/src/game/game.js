@@ -145,7 +145,7 @@ export function createGame() {
     visual.lamp = lamp;
 
     tryLoadGlb(def, visual, stage.renderer);
-    visual.cockpit = createCockpit(def, navDraw, cameraRig.mirrorTexture);
+    visual.cockpit = createCockpit(def, navDraw, cameraRig.mirrorTextures);
     cameraRig.setCockpit(null, visual.cockpit);
     hud.setVehicle(def.name);
     vehiclePhysics.spawn(def, state.x, map.heightAt(state.x, state.z) + 1.4, state.z, state.h);
@@ -180,7 +180,7 @@ export function createGame() {
     nextVisual.group.add(lamp, lamp.target);
     nextVisual.lamp = lamp;
     if (loadModel && (def.model || def.modelUrl)) tryLoadGlb(def, nextVisual, stage.renderer);
-    nextVisual.cockpit = createCockpit(def, navDraw, cameraRig.mirrorTexture);
+    nextVisual.cockpit = createCockpit(def, navDraw, cameraRig.mirrorTextures);
     cameraRig.setCockpit(null, nextVisual.cockpit);
     return nextVisual;
   }
@@ -212,7 +212,7 @@ export function createGame() {
     visual = parked.visual;
     activeVehicleDef = parked.def;
     Object.assign(state, parked.state);
-    visual.cockpit = createCockpit(activeVehicleDef, navDraw, cameraRig.mirrorTexture);
+    visual.cockpit = createCockpit(activeVehicleDef, navDraw, cameraRig.mirrorTextures);
     cameraRig.setCockpit(null, visual.cockpit);
     vehiclePhysics.spawn(activeVehicleDef, state.x, map.heightAt(state.x, state.z) + 1.4, state.z, state.h);
     hud.setVehicle(activeVehicleDef.name);

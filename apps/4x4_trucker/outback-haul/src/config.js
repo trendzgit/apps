@@ -1,6 +1,6 @@
 const params = new URLSearchParams(location.search);
 
-/** 'high' | 'low'. Override with ?q=low or ?q=high. Low = no shadows/AA/mirror/bump. */
+/** 'high' | 'low'. Override with ?q=low or ?q=high. Low uses reduced-resolution mirrors and disables shadows/AA/bump. */
 export const QUALITY = params.get('q') || (navigator.hardwareConcurrency <= 2 ? 'low' : 'high');
 export const LOW_QUALITY = QUALITY === 'low';
 

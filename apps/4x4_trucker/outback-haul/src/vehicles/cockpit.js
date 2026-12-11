@@ -163,10 +163,13 @@ const glyph = (c, kind, x, y, r) => {
  *
  * @param def            vehicle definition
  * @param navDraw  (ctx, size) => void that paints the map for the infotainment screen, or null
- * @param mirrorTexture  render-target texture for the rear-view mirror, or null (low quality)
+ * @param mirrorTextures render-target textures for rear, left and right mirrors
  * @returns Group with userData.update(state, throttle, dt, assist, clock) and userData.wheelRoot
  */
-export function createCockpit(def, navDraw, mirrorTexture) {
+export function createCockpit(def, navDraw, mirrorTextures) {
+  // Accept the old single-texture form for compatibility with callers outside this project.
+  const mirrors = mirrorTextures?.isTexture ? { rear: mirrorTextures } : (mirrorTextures || {});
+  const rearMirrorTexture = mirrors.rear || null;
   const group = new Group();
   const [eyeY, eyeZ] = def.eye;
   const [camX, camY, camZ] = cockpitEye(def); // camera position; eyeY/eyeZ remain the interior layout origin
@@ -234,7 +237,7 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     screen(0, eyeY - 0.12, eyeZ + 0.5, 0.275, 0.11, gaugeTex);
   } else {
     const baseZ = eyeZ + 1.0; // windscreen base at the cowl
-    const topZ = eyeZ + 0.84; // upper edge set back into the cabin for a gentle SUV-style rake
+    const topZ = eyeZ + 0.74; // increased SUV-style rake: upper edge sits farther back into the cabin
     const topY = eyeY + 0.66; // raise the upper rim slightly without crowding the road view
     const midZ = (topZ + baseZ) / 2;
     const pillarY0 = baseY - 0.14; // pillars start inside the cowl, so they never float above the dash line
@@ -352,10 +355,11 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     box(0.24, 0.1, 0.13, dark, seatX, eyeY - 0.38, eyeZ + 0.56); // steering column shroud
 
     // --- rear-view mirror with its sensor pod, hung from the rim --------------------------------------------------
-    const mirrorY = eyeY + 0.29, mirrorZ = eyeZ + 0.85;
+    // Tuck the rear-view mirror just below the upper windshield rim, clear of the road's centre view.
+    const mirrorY = topY - 0.145, mirrorZ = topZ + 0.035;
     box(0.2, 0.07, 0.1, black, 0, topY - 0.045, topZ - 0.05); // overhead sensor pod
     box(0.05, 0.03, 0.005, gloss, 0, topY - 0.05, topZ - 0.103); // lens window
-    bar(0.03, new Vector3(0, mirrorY, mirrorZ + 0.01), new Vector3(0, topY - 0.05, topZ - 0.05), dark); // stalk
+    bar(0.025, new Vector3(0, mirrorY + 0.045, mirrorZ + 0.015), new Vector3(0, topY - 0.035, topZ + 0.015), dark); // short upper stalk
     // Rounded-rectangle rear-view mirror housing and glass (the render target shows what is behind).
     // The shape is extruded toward the driver so its edge reads as a slim black bezel rather than a flat card.
     const roundedRect = (w, h, r, depth) => {
@@ -375,7 +379,7 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     group.add(housing);
     const mirror = new Mesh(
       roundedRect(0.292, 0.087, 0.017, 0.002),
-      new MeshBasicMaterial(mirrorTexture ? { map: mirrorTexture, toneMapped: false, side: DoubleSide } : { color: 0x1c2630, toneMapped: false, side: DoubleSide }),
+      new MeshBasicMaterial(rearMirrorTexture ? { map: rearMirrorTexture, toneMapped: false, side: DoubleSide } : { color: 0x1c2630, toneMapped: false, side: DoubleSide }),
     );
     mirror.scale.x = -1; // flipped so the picture reads like a real mirror
     mirror.position.set(0, mirrorY, mirrorZ - 0.026); // slightly ahead of the housing's front lip
@@ -411,8 +415,15 @@ export function createCockpit(def, navDraw, mirrorTexture) {
       const shell = new Mesh(new CylinderGeometry(1, 1, 0.06, 40).rotateX(Math.PI / 2), black); // broad horizontal black oval shell
       shell.scale.set(0.088, 0.047, 1);
       wm.add(shell);
-      const glass = new Mesh(new CircleGeometry(1, 40), new MeshBasicMaterial({ color: 0x8fa6bd, toneMapped: false, side: DoubleSide }));
-      glass.scale.set(0.078, 0.0385, 1);
+      const sideTexture = s > 0 ? mirrors.left : mirrors.right;
+      const glass = new Mesh(
+        new CircleGeometry(1, 48),
+        new MeshBasicMaterial(sideTexture
+          ? { map: sideTexture, toneMapped: false, side: DoubleSide }
+          : { color: 0x8fa6bd, toneMapped: false, side: DoubleSide }),
+      );
+      // Reverse the horizontal image as a real reflective mirror does.
+      glass.scale.set(-0.078, 0.0385, 1);
       glass.position.z = -0.0305;
       glass.rotation.y = Math.PI; // faces the driver
       wm.add(glass);
@@ -435,14 +446,14 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     box(0.5, 0.62, 0.12, seat, -seatX, baseY - 0.1, eyeZ - 0.42);
     box(0.26, 0.16, 0.1, seat, -seatX, baseY + 0.3, eyeZ - 0.42);
 
-    // barely-there windscreen tint
+    // Light neutral-white windscreen tint: visible against the sky, but still transparent for road visibility.
     const glassPane = new Mesh(
       new PlaneGeometry(2 * halfW - 0.1, glassLen),
-      new MeshBasicMaterial({ color: 0xf0f3f4, transparent: true, opacity: 0.09, depthWrite: false, side: DoubleSide }),
+      new MeshBasicMaterial({ color: 0xf7fbff, transparent: true, opacity: 0.17, depthWrite: false, side: DoubleSide }),
     );
     glassPane.position.set(0, (pillarY0 + topY) / 2, midZ);
-    // Match the glass to the A-pillars: its top edge leans rearward into the cabin, not toward the bonnet.
-    glassPane.rotation.set(-windshieldLean, Math.PI, 0);
+    // Match the glass to the A-pillars: its upper edge leans rearward into the cabin.
+    glassPane.rotation.set(windshieldLean, Math.PI, 0);
     group.add(glassPane);
 
     // --- steering wheel: flat-bottom leather rim, three spokes with button pods, badge hub -------------------------

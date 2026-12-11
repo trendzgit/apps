@@ -57,9 +57,21 @@ export class CameraRig {
     this.anchor.rotation.order = 'YXZ';
     stage.scene.add(this.anchor);
 
-    this.mirrorTarget = LOW_QUALITY ? null : new WebGLRenderTarget(256, 96);
-    this.mirrorCamera = new PerspectiveCamera(42, 256 / 96, 0.5, 700);
-    this.mirrorToggle = 0;
+    // Keep all three mirrors live. Lower-cost devices use smaller targets, but do not lose reflections.
+    const mirrorScale = LOW_QUALITY ? 0.5 : 1;
+    const rearW = Math.round(256 * mirrorScale), rearH = Math.round(96 * mirrorScale);
+    const sideW = Math.round(144 * mirrorScale), sideH = Math.round(72 * mirrorScale);
+    this.mirrorTarget = new WebGLRenderTarget(rearW, rearH);
+    this.mirrorCamera = new PerspectiveCamera(42, rearW / rearH, 0.5, 700);
+    this.sideMirrorTargets = {
+      left: new WebGLRenderTarget(sideW, sideH),
+      right: new WebGLRenderTarget(sideW, sideH),
+    };
+    this.sideMirrorCameras = {
+      left: new PerspectiveCamera(56, sideW / sideH, 0.2, 260),
+      right: new PerspectiveCamera(56, sideW / sideH, 0.2, 260),
+    };
+    this.mirrorFrame = 0;
 
     stage.camera.position.set(0, 6, -25);
 
@@ -105,6 +117,14 @@ export class CameraRig {
   }
 
   get mirrorTexture() { return this.mirrorTarget ? this.mirrorTarget.texture : null; }
+
+  get mirrorTextures() {
+    return {
+      rear: this.mirrorTarget?.texture || null,
+      left: this.sideMirrorTargets?.left.texture || null,
+      right: this.sideMirrorTargets?.right.texture || null,
+    };
+  }
 
   setOnFoot(enabled, player = null, visual = null) {
     this.onFoot = enabled;
@@ -248,6 +268,7 @@ export class CameraRig {
   }
 
   update(dt, { def, visual, state, surface, heightAt, throttle, assist = null, clock = '' }) {
+    this.activeDef = def;
     const { camera } = this.stage;
     const mode = this.mode;
     const heading = [Math.sin(state.h), Math.cos(state.h)];
@@ -343,23 +364,48 @@ export class CameraRig {
   }
 
   /**
-   * Render the frame: the rear mirror first (every other frame in cockpit view), then the world, then, in
-   * cockpit view only, the interior as a second pass on a cleared depth buffer.
+   * Render the rear and alternating wing mirrors, then the world, then the cockpit interior as a second pass.
    */
   render(state) {
     const { renderer, scene, camera } = this.stage;
+    const def = this.activeDef;
     renderer.info.reset(); // autoReset is off (see constructor); count this whole frame
-    if (!this.onFoot && this.mode > 1 && this.mirrorTarget && (this.mirrorToggle ^= 1)) {
-      const mc = this.mirrorCamera;
-      mc.position.copy(camera.position);
-      mc.lookAt(camera.position.x - Math.sin(state.h) * 60, camera.position.y - 1, camera.position.z - Math.cos(state.h) * 60);
-      this.anchor.visible = false;
-      renderer.shadowMap.autoUpdate = false;
-      renderer.setRenderTarget(this.mirrorTarget);
-      renderer.render(scene, mc);
-      renderer.setRenderTarget(null);
-      renderer.shadowMap.autoUpdate = true;
-      this.anchor.visible = true;
+    if (!this.onFoot && this.mode > 1 && this.mirrorTarget && def && !def.quad) {
+      // Capture every second frame. The rear mirror is refreshed each pass; one side mirror alternates
+      // between passes, so both wing mirrors stay current without tripling the scene-render cost.
+      const frame = this.mirrorFrame++;
+      if (frame % 2 === 0) {
+        const anchorWasVisible = this.anchor.visible;
+        const shadowWasUpdating = renderer.shadowMap.autoUpdate;
+        const previousTarget = renderer.getRenderTarget();
+        this.anchor.visible = false; // never show the cockpit itself inside its mirror textures
+        renderer.shadowMap.autoUpdate = false;
+        try {
+          const mc = this.mirrorCamera;
+          mc.position.copy(camera.position);
+          mc.lookAt(camera.position.x - Math.sin(state.h) * 60, camera.position.y - 1, camera.position.z - Math.cos(state.h) * 60);
+          renderer.setRenderTarget(this.mirrorTarget);
+          renderer.render(scene, mc);
+
+          const side = frame % 4 === 0 ? 'left' : 'right';
+          const sign = side === 'left' ? 1 : -1; // vehicle +X is the driver's left
+          const halfW = def.width / 2 - 0.06;
+          const eyeY = def.eye[0], eyeZ = def.eye[1];
+          const mirrorLocal = new Vector3(sign * (halfW + 0.15), eyeY - 0.32 + 0.02, eyeZ + 1.0 - 0.28);
+          const mirrorWorld = this.anchor.localToWorld(mirrorLocal);
+          const lookDirection = new Vector3(sign * 0.46, -0.075, -1).normalize().applyQuaternion(this.anchor.quaternion);
+          const sideCamera = this.sideMirrorCameras[side];
+          sideCamera.position.copy(mirrorWorld);
+          sideCamera.up.set(0, 1, 0).applyQuaternion(this.anchor.quaternion);
+          sideCamera.lookAt(mirrorWorld.clone().addScaledVector(lookDirection, 80));
+          renderer.setRenderTarget(this.sideMirrorTargets[side]);
+          renderer.render(scene, sideCamera);
+        } finally {
+          renderer.setRenderTarget(previousTarget);
+          renderer.shadowMap.autoUpdate = shadowWasUpdating;
+          this.anchor.visible = anchorWasVisible;
+        }
+      }
     }
     // The world, then (cockpit view) the interior on a cleared depth buffer. Works for either render target.
     const drawFrame = () => {
