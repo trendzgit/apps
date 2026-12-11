@@ -30,14 +30,15 @@ export const COCKPIT_LAYER = 1;
 const DASH_DROP = 0.32; // top of the dash below the driver's eye (m)
 const BONNET_FALL = 17 * DEG;
 /** How far behind the design eye point the camera sits (m), so the wheel is not pushed to the edge of the frame. */
-const VIEW_BACK = 0.10;
+const VIEW_BACK = 0.24;
+const VIEW_UP = 0.07;
 
 /**
  * Where the first-person camera sits in vehicle space: on the centre line of the car, like a photo taken from the
  * middle of the cabin (the wheel, cluster and driver's hands stay on the driver's side). The quad is ridden from its centre.
  * Shared by CameraRig and the coverage tests so they always agree.
  */
-export const cockpitEye = (def) => [0, def.eye[0], def.eye[1] + (def.quad ? 0 : -VIEW_BACK)];
+export const cockpitEye = (def) => [0, def.eye[0] + (def.quad ? 0 : VIEW_UP), def.eye[1] + (def.quad ? 0 : -VIEW_BACK)];
 
 /** Show the driver's gloved hands and forearms on the wheel (off: an empty wheel, as in the reference photo). */
 const SHOW_HANDS = false;
@@ -157,8 +158,8 @@ const glyph = (c, kind, x, y, r) => {
 /**
  * First-person interior: a deep soft-touch dashboard under a curved panoramic display (digital instrument cluster +
  * infotainment with the live minimap), a flat-bottom leather steering wheel with button pods and gloved hands, centre
- * vents with a hazard button, climate / media controls, side vents, grey pillars, door cards, wing mirrors and a
- * rear-view mirror.
+ * vents with a hazard button, climate / media controls, side vents, grey pillars, door cards, black oval wing mirrors and a
+ * rectangular rear-view mirror.
  *
  * @param def            vehicle definition
  * @param navDraw  (ctx, size) => void that paints the map for the infotainment screen, or null
@@ -168,9 +169,9 @@ const glyph = (c, kind, x, y, r) => {
 export function createCockpit(def, navDraw, mirrorTexture) {
   const group = new Group();
   const [eyeY, eyeZ] = def.eye;
-  const [camX, , camZ] = cockpitEye(def); // the camera; eyeZ stays the origin the interior layout is measured from
+  const [camX, camY, camZ] = cockpitEye(def); // camera position; eyeY/eyeZ remain the interior layout origin
   const isQuad = !!def.quad;
-  const seatX = isQuad ? 0 : -0.36; // driver's lateral offset
+  const seatX = isQuad ? 0 : 0.36; // left-hand-drive driver position (+X is the vehicle's left side)
   const dark = phong(0x2a2c31, 25), slate = phong(0x40444b, 25), fabric = phong(0x9b9a94, 4);
   const seat = phong(0x23252a, 5), black = phong(0x0d0d0f, 70), paint = phong(def.color, 80);
   const soft = (c) => new MeshStandardMaterial({ color: c, roughness: 0.88, metalness: 0.0 });
@@ -213,7 +214,7 @@ export function createCockpit(def, navDraw, mirrorTexture) {
   const screen = (x, y, z, w, h, tex, extraYaw = 0) => {
     const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: tex, toneMapped: false }));
     m.position.set(x, y, z);
-    m.rotation.set(Math.atan2(eyeY - y, z - camZ), Math.PI + extraYaw, 0);
+    m.rotation.set(Math.atan2(camY - y, z - camZ), Math.PI + extraYaw, 0);
     group.add(m);
     return m;
   };
@@ -234,7 +235,7 @@ export function createCockpit(def, navDraw, mirrorTexture) {
   } else {
     const baseZ = eyeZ + 1.0; // base of the windscreen
     const topZ = eyeZ + 1.05; // the windscreen's upper rim
-    const topY = eyeY + 0.45;
+    const topY = eyeY + 0.57; // raised upper windscreen rim for a taller, more open windshield
     const midZ = (topZ + baseZ) / 2;
     const pillarY0 = baseY - 0.14; // the pillars start inside the cowl, so they never float above the dash line
     const slope = Math.atan2(topY - pillarY0, topZ - baseZ);
@@ -247,7 +248,7 @@ export function createCockpit(def, navDraw, mirrorTexture) {
       m.lookAt(b);
       return m;
     };
-    const eye = new Vector3(camX, eyeY, camZ);
+    const eye = new Vector3(camX, camY, camZ);
     /** parts built with local +z toward the driver (vents, buttons) */
     const facing = (x, y, z) => { const o = new Group(); o.position.set(x, y, z); group.add(o); o.lookAt(eye); return o; };
 
@@ -266,9 +267,9 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     group.add(grille);
     box(2 * halfW - 0.3, 0.008, 0.02, paint, 0, baseY + 0.001, eyeZ + 1.02); // body-colour trim at the windscreen base
     // soft-grey trim band across the passenger side of the dash with a chrome line under it, as on the reference
-    box(0.7, 0.05, 0.03, greyTrim, 0.4, baseY - 0.105, eyeZ + 0.74);
-    box(0.7, 0.003, 0.034, soft(0x8c9298), 0.4, baseY - 0.133, eyeZ + 0.74);
-    box(0.62, 0.004, 0.03, pad, 0.38, baseY - 0.2, eyeZ + 0.73); // glovebox seam
+    box(0.7, 0.05, 0.03, greyTrim, -0.4, baseY - 0.105, eyeZ + 0.74);
+    box(0.7, 0.003, 0.034, soft(0x8c9298), -0.4, baseY - 0.133, eyeZ + 0.74);
+    box(0.62, 0.004, 0.03, pad, -0.38, baseY - 0.2, eyeZ + 0.73); // glovebox seam
     // lower dash fascia in a slightly lighter charcoal
     box(2 * halfW - 0.05, 0.22, 0.012, fascia, 0, baseY - 0.4, eyeZ + 0.735);
 
@@ -279,12 +280,14 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     const bandH = INFO_H + 0.03;
     // The cluster sits right in front of the driver; the infotainment screen is centred on the car's centre line.
     const CLUSTER_X = seatX - 0.05, INFO_X = -0.04;
-    const phiMin = Math.asin((CLUSTER_X - 0.23 - ARC_CX) / ARC_R), phiMax = Math.asin((INFO_X + INFO_W / 2 + 0.05 - ARC_CX) / ARC_R);
+    const minScreenX = Math.min(CLUSTER_X - CLUSTER_W / 2, INFO_X - INFO_W / 2) - 0.05;
+    const maxScreenX = Math.max(CLUSTER_X + CLUSTER_W / 2, INFO_X + INFO_W / 2) + 0.05;
+    const phiMin = Math.asin((minScreenX - ARC_CX) / ARC_R), phiMax = Math.asin((maxScreenX - ARC_CX) / ARC_R);
     // The hood is tilted back like the screens (which face the driver's eye), so the glass is never buried in it.
     const tiltZ = eyeZ + 0.67;
     const hoodPivot = new Group();
     hoodPivot.position.set(0, screenY, tiltZ);
-    hoodPivot.rotation.x = Math.atan2(eyeY - screenY, tiltZ - camZ);
+    hoodPivot.rotation.x = Math.atan2(camY - screenY, tiltZ - camZ);
     group.add(hoodPivot);
     const hood = arcBand(ARC_CX, ARC_CZ, ARC_R + 0.02, ARC_R + 0.14, phiMin, phiMax, bandH, gloss); // glass face sits just behind the screens
     hood.position.set(0, -bandH / 2 - 0.005, -tiltZ);
@@ -317,7 +320,7 @@ export function createCockpit(def, navDraw, mirrorTexture) {
         k.add(knob);
       }
       // engine start / stop, between the driver and the centre stack
-      const st = facing(seatX + 0.16, baseY - 0.265, pz - 0.006);
+      const st = facing(seatX - 0.16, baseY - 0.265, pz - 0.006);
       st.add(new Mesh(new CylinderGeometry(0.022, 0.022, 0.014, 20).rotateX(Math.PI / 2), phong(0x3a3d42, 40)));
       const ring = new Mesh(new TorusGeometry(0.016, 0.0022, 6, 20), new MeshBasicMaterial({ color: 0xff3b2f, toneMapped: false }));
       ring.position.z = -0.009;
@@ -353,18 +356,30 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     box(0.2, 0.07, 0.1, black, 0, topY - 0.045, topZ - 0.05); // overhead sensor pod
     box(0.05, 0.03, 0.005, gloss, 0, topY - 0.05, topZ - 0.103); // lens window
     bar(0.03, new Vector3(0, mirrorY, mirrorZ + 0.01), new Vector3(0, topY - 0.05, topZ - 0.05), dark); // stalk
-    // oval mirror housing and glass (the mirror shows what is behind, drawn by CameraRig)
-    const housing = new Mesh(new CylinderGeometry(1, 1, 0.035, 48).rotateX(Math.PI / 2), dark);
-    housing.scale.set(0.15, 0.062, 1);
+    // Rounded-rectangle rear-view mirror housing and glass (the render target shows what is behind).
+    // The shape is extruded toward the driver so its edge reads as a slim black bezel rather than a flat card.
+    const roundedRect = (w, h, r, depth) => {
+      const shape = new Shape();
+      const x = -w / 2, y = -h / 2;
+      shape.moveTo(x + r, y);
+      shape.lineTo(x + w - r, y); shape.quadraticCurveTo(x + w, y, x + w, y + r);
+      shape.lineTo(x + w, y + h - r); shape.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      shape.lineTo(x + r, y + h); shape.quadraticCurveTo(x, y + h, x, y + h - r);
+      shape.lineTo(x, y + r); shape.quadraticCurveTo(x, y, x + r, y);
+      return new ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 8 });
+    };
+    const mirrorRotation = [Math.atan2(camY - mirrorY, mirrorZ - camZ), Math.PI, 0];
+    const housing = new Mesh(roundedRect(0.32, 0.115, 0.022, 0.035), dark);
     housing.position.set(0, mirrorY, mirrorZ + 0.01);
+    housing.rotation.set(...mirrorRotation);
     group.add(housing);
     const mirror = new Mesh(
-      new CircleGeometry(1, 64),
+      roundedRect(0.292, 0.087, 0.017, 0.002),
       new MeshBasicMaterial(mirrorTexture ? { map: mirrorTexture, toneMapped: false, side: DoubleSide } : { color: 0x1c2630, toneMapped: false, side: DoubleSide }),
     );
-    mirror.scale.set(mirrorTexture ? -0.135 : 0.135, 0.049, 1); // flipped so the picture reads like a real mirror
-    mirror.position.set(0, mirrorY, mirrorZ - 0.009);
-    mirror.rotation.set(Math.atan2(eyeY - mirrorY, mirrorZ - camZ), Math.PI, 0);
+    mirror.scale.x = -1; // flipped so the picture reads like a real mirror
+    mirror.position.set(0, mirrorY, mirrorZ - 0.026); // slightly ahead of the housing's front lip
+    mirror.rotation.set(...mirrorRotation);
     group.add(mirror);
     // the headliner edge across the top of the windscreen
     box(2 * (halfW + 0.2), 0.04, 0.05, phong(0x2b2d31, 6), 0, topY, topZ);
@@ -387,16 +402,16 @@ export function createCockpit(def, navDraw, mirrorTexture) {
       group.add(spk);
       box(0.04, 0.025, 0.18, black, s * (halfW - 0.04), baseY - 0.085, eyeZ + 0.05); // window switches
       for (let i = 0; i < 4; i++) box(0.012, 0.008, 0.025, chrome, s * (halfW - 0.058), baseY - 0.085, eyeZ - 0.02 + i * 0.045);
-      // wing mirror: body-colour shell with a reflective face toward the driver, on the door's front corner
+      // wing mirror: black oval shell with a reflective face toward the driver, on the door's front corner
       const wm = new Group();
       wm.position.set(s * (halfW + 0.15), baseY + 0.02, baseZ - 0.28);
       wm.rotation.y = s * 8 * DEG;
       group.add(wm);
-      const shell = new Mesh(new CylinderGeometry(1, 1, 0.06, 32).rotateX(Math.PI / 2), paint); // oval shell
-      shell.scale.set(0.04, 0.058, 1);
+      const shell = new Mesh(new CylinderGeometry(1, 1, 0.06, 32).rotateX(Math.PI / 2), black); // black oval shell
+      shell.scale.set(0.046, 0.066, 1);
       wm.add(shell);
       const glass = new Mesh(new CircleGeometry(1, 32), new MeshBasicMaterial({ color: 0x8fa6bd, toneMapped: false, side: DoubleSide }));
-      glass.scale.set(0.034, 0.052, 1);
+      glass.scale.set(0.038, 0.059, 1);
       glass.position.z = -0.0305;
       glass.rotation.y = Math.PI; // faces the driver
       wm.add(glass);
@@ -433,7 +448,7 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     const big = def.length > 6; // trucks get a slightly larger, more upright wheel
     const R = big ? 0.195 : 0.185; // rim radius
     const tilt = big ? 0.3 : 0.42; // top of the wheel leans away from the driver
-    const yaw = -12 * DEG; // the wheel faces the driver; turned a little toward the centred camera so it is not seen edge-on
+    const yaw = 12 * DEG; // left-hand-drive wheel angles slightly inward toward the centred camera
     const hub = new Vector3(seatX, eyeY - (big ? 0.37 : 0.335), eyeZ + 0.45);
     const wheelRoot = new Group();
     group.add(wheelRoot);

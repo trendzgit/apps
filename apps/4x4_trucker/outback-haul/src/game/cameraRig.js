@@ -279,7 +279,7 @@ export class CameraRig {
 
     if (mode) {
       const eye = def.eye;
-      const driverX = def.quad ? 0 : -0.36;
+      const driverX = def.quad ? 0 : 0.36;
       const group = visual.group;
       const jumped = Math.abs(group.position.y - this.smooth.y) > 4;
       this.smooth.y = jumped ? group.position.y : this.smooth.y + (group.position.y - this.smooth.y) * (1 - Math.exp(-dt * (state.air ? 2 : 9)));
