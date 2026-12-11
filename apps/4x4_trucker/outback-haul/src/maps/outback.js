@@ -9,6 +9,7 @@ import { createTerrainGeometry, createGroundTexture } from './builders/terrain.j
 import { addInstancedNatureSet } from './builders/natureAssets.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
 import { PolylineRoadGuide } from '../engine/laneGuide.js';
+import { addDirectionSignpost } from './builders/directionSigns.js';
 
 /** MAP 1 - the original Outback Haul world: red desert, five outback towns. */
 
@@ -268,6 +269,16 @@ export default {
   laneGuide: LANE_GUIDE,
 
   build({ group, colliders, low }) {
+    // Local wayfinding at Dusty Creek: the other regions are reached through Green Valley.
+    addDirectionSignpost(group, heightAt, {
+      x: -10, z: 35,
+      signs: [
+        { label: 'GREEN VALLEY', arrow: '←' },
+        { label: 'METRO CITY', arrow: '←' },
+        { label: 'RIVER & RIDGE', arrow: '←' },
+      ],
+    });
+
     // NOTE: RNG call order is part of the world's identity. Don't reorder.
     const rng = makeRng(7);
 

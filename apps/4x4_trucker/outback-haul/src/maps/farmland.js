@@ -9,6 +9,7 @@ import { addInstancedLibrarySet } from './builders/libraryAssets.js';
 import { createAnimalHerd } from './builders/animals.js';
 import { PolylineRoadGuide } from '../engine/laneGuide.js';
 import { createRiverWildlife } from './builders/riverWildlife.js';
+import { addDirectionSignpost } from './builders/directionSigns.js';
 import {
   RIVER_RIDGE_ROUTE, FORD_Z, RIVER_Z_MIN, RIVER_Z_MAX, RIVER_HALF_WIDTH,
   buildRiverRidge, riverRidgeHeight, riverRidgeMinimapColor,
@@ -152,6 +153,22 @@ export default {
   laneGuide: LANE_GUIDE,
 
   build({ group, colliders, low, physics }) {
+    // The central fingerpost ties the three explorable destinations together.
+    addDirectionSignpost(group, heightAt, {
+      x: -4, z: 25,
+      signs: [
+        { label: 'METRO CITY', arrow: '↑' },
+        { label: 'OUTBACK', arrow: '→' },
+        { label: 'RIVER & RIDGE', arrow: '↙' },
+      ],
+    });
+
+    // A smaller sign marks the River & Ridge trailhead without standing in the ford approach.
+    addDirectionSignpost(group, heightAt, {
+      x: -432, z: -342, yaw: -Math.PI / 2, scale: 0.86,
+      signs: [{ label: 'RIVER & RIDGE', arrow: '→' }],
+    });
+
     const rng = makeRng(21);
     const lambert = (c) => new MeshLambertMaterial({ color: c });
 

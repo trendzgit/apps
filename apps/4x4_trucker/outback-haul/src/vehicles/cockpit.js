@@ -235,7 +235,7 @@ export function createCockpit(def, navDraw, mirrorTexture) {
   } else {
     const baseZ = eyeZ + 1.0; // base of the windscreen
     const topZ = eyeZ + 1.05; // the windscreen's upper rim
-    const topY = eyeY + 0.57; // raised upper windscreen rim for a taller, more open windshield
+    const topY = eyeY + 0.61; // slightly higher upper rim; keep the roof itself out of the sightline
     const midZ = (topZ + baseZ) / 2;
     const pillarY0 = baseY - 0.14; // the pillars start inside the cowl, so they never float above the dash line
     const slope = Math.atan2(topY - pillarY0, topZ - baseZ);
@@ -406,12 +406,13 @@ export function createCockpit(def, navDraw, mirrorTexture) {
       const wm = new Group();
       wm.position.set(s * (halfW + 0.15), baseY + 0.02, baseZ - 0.28);
       wm.rotation.y = s * 8 * DEG;
+      wm.rotation.z = s * 4 * DEG; // a slight hand-set tilt, like the older oval mirror reference
       group.add(wm);
-      const shell = new Mesh(new CylinderGeometry(1, 1, 0.06, 32).rotateX(Math.PI / 2), black); // black oval shell
-      shell.scale.set(0.046, 0.066, 1);
+      const shell = new Mesh(new CylinderGeometry(1, 1, 0.06, 40).rotateX(Math.PI / 2), black); // broad horizontal black oval shell
+      shell.scale.set(0.088, 0.047, 1);
       wm.add(shell);
-      const glass = new Mesh(new CircleGeometry(1, 32), new MeshBasicMaterial({ color: 0x8fa6bd, toneMapped: false, side: DoubleSide }));
-      glass.scale.set(0.038, 0.059, 1);
+      const glass = new Mesh(new CircleGeometry(1, 40), new MeshBasicMaterial({ color: 0x8fa6bd, toneMapped: false, side: DoubleSide }));
+      glass.scale.set(0.078, 0.0385, 1);
       glass.position.z = -0.0305;
       glass.rotation.y = Math.PI; // faces the driver
       wm.add(glass);

@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { makeRng, lerp } from '../util/math.js';
 import { GridLaneGuide } from '../engine/laneGuide.js';
+import { addDirectionSignpost } from './builders/directionSigns.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
 import { spatiallyTileInstancedMesh, DEFAULT_SCENERY_TILE_SIZE } from './builders/spatialTiles.js';
 
@@ -366,6 +367,16 @@ export default {
   laneGuide: new GridLaneGuide({ pitch: PITCH, laneOffset: 3, roadWidth: ROAD, min: -5, max: 5 }),
 
   build({ group, colliders, low }) {
+    // Southbound road sign before the Green Valley connection.
+    addDirectionSignpost(group, () => 0, {
+      x: 9, z: -438,
+      signs: [
+        { label: 'GREEN VALLEY', arrow: '↓' },
+        { label: 'OUTBACK', arrow: '↓' },
+        { label: 'RIVER & RIDGE', arrow: '↓' },
+      ],
+    });
+
     const L = getLayout();
     const rng = makeRng(99);
     const T = makeTextures(rng);
