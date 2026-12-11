@@ -385,8 +385,13 @@ export function createCockpit(def, navDraw, mirrorTextures) {
     mirror.position.set(0, mirrorY, mirrorZ - 0.026); // slightly ahead of the housing's front lip
     mirror.rotation.set(...mirrorRotation);
     group.add(mirror);
-    // the headliner edge across the top of the windscreen
-    box(2 * (halfW + 0.2), 0.04, 0.05, phong(0x2b2d31, 6), 0, topY, topZ);
+    // Body-colour roof cap and short roof section. It begins just behind the windshield header so
+    // only a narrow band (about 5% at the top of the view) enters the driver's sightline.
+    const roofWidth = 2 * (halfW + 0.2);
+    box(roofWidth, 0.08, 0.39, paint, 0, topY + 0.10, topZ - 0.22); // exterior roof skin
+    box(roofWidth - 0.08, 0.018, 0.34, phong(0x24272c, 12), 0, topY + 0.05, topZ - 0.23); // cabin headliner
+    box(roofWidth, 0.046, 0.052, phong(0x2b2d31, 8), 0, topY - 0.002, topZ + 0.004); // inner windshield header
+    box(roofWidth - 0.03, 0.05, 0.065, paint, 0, topY + 0.04, topZ - 0.005); // painted roof leading lip
     for (const s of [-1, 1]) {
       const near = s === Math.sign(seatX); // the A pillar next to the driver is the thicker one
       const t = near ? 0.075 : 0.06;
@@ -449,7 +454,7 @@ export function createCockpit(def, navDraw, mirrorTextures) {
     // Light neutral-white windscreen tint: visible against the sky, but still transparent for road visibility.
     const glassPane = new Mesh(
       new PlaneGeometry(2 * halfW - 0.1, glassLen),
-      new MeshBasicMaterial({ color: 0xf7fbff, transparent: true, opacity: 0.17, depthWrite: false, side: DoubleSide }),
+      new MeshBasicMaterial({ color: 0xf4f7fb, transparent: true, opacity: 0.24, depthWrite: false, side: DoubleSide }),
     );
     glassPane.position.set(0, (pillarY0 + topY) / 2, midZ);
     // Match the glass to the A-pillars: its upper edge leans rearward into the cabin.
