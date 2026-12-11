@@ -44,6 +44,17 @@ export const TYRE_PEAK_SLIP = 0.1;   // rad, about 5.7 degrees
 export const TYRE_FALLOFF = 0.09;    // rad over which grip falls away once sliding
 export const TYRE_SLIDE_RATIO = 0.82;
 
+/**
+ * Baseline tyre grip by surface. The old 0.9 road / 1.0 off-road scale made even dry gravel and asphalt
+ * feel needlessly loose. This small increase firms up ordinary steering without changing the slip-angle falloff,
+ * rear-axle brake-drift assist, or the relative penalties for sand, mud and water.
+ */
+export function baseTyreGrip(surface = {}, lowRange = false) {
+  const surfaceGrip = Number.isFinite(surface.grip) ? surface.grip : 1;
+  const baseScale = surface.offroad ? 1.08 : 1.02;
+  return baseScale * surfaceGrip * (lowRange ? 1.06 : 1);
+}
+
 export function tyreGripFactor(slipAngle, slideRatio = TYRE_SLIDE_RATIO) {
   const a = Math.abs(slipAngle);
   if (a <= TYRE_PEAK_SLIP) return 1;

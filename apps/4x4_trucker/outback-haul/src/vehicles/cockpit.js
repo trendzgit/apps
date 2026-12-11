@@ -233,12 +233,12 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     }
     screen(0, eyeY - 0.12, eyeZ + 0.5, 0.275, 0.11, gaugeTex);
   } else {
-    const baseZ = eyeZ + 1.0; // base of the windscreen
-    const topZ = eyeZ + 1.05; // the windscreen's upper rim
-    const topY = eyeY + 0.61; // slightly higher upper rim; keep the roof itself out of the sightline
+    const baseZ = eyeZ + 1.0; // windscreen base at the cowl
+    const topZ = eyeZ + 0.84; // upper edge set back into the cabin for a gentle SUV-style rake
+    const topY = eyeY + 0.66; // raise the upper rim slightly without crowding the road view
     const midZ = (topZ + baseZ) / 2;
-    const pillarY0 = baseY - 0.14; // the pillars start inside the cowl, so they never float above the dash line
-    const slope = Math.atan2(topY - pillarY0, topZ - baseZ);
+    const pillarY0 = baseY - 0.14; // pillars start inside the cowl, so they never float above the dash line
+    const windshieldLean = Math.atan2(baseZ - topZ, topY - pillarY0);
     const glassLen = Math.hypot(topY - pillarY0, topZ - baseZ);
     /** a slim square bar from a to b */
     const bar = (t, a, b, material) => {
@@ -438,10 +438,11 @@ export function createCockpit(def, navDraw, mirrorTexture) {
     // barely-there windscreen tint
     const glassPane = new Mesh(
       new PlaneGeometry(2 * halfW - 0.1, glassLen),
-      new MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.05, depthWrite: false, side: DoubleSide }),
+      new MeshBasicMaterial({ color: 0xf0f3f4, transparent: true, opacity: 0.09, depthWrite: false, side: DoubleSide }),
     );
     glassPane.position.set(0, (pillarY0 + topY) / 2, midZ);
-    glassPane.rotation.set(-(Math.PI / 2 - slope), Math.PI, 0);
+    // Match the glass to the A-pillars: its top edge leans rearward into the cabin, not toward the bonnet.
+    glassPane.rotation.set(-windshieldLean, Math.PI, 0);
     group.add(glassPane);
 
     // --- steering wheel: flat-bottom leather rim, three spokes with button pods, badge hub -------------------------

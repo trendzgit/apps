@@ -1,6 +1,6 @@
 import { CANNON } from './physics.js';
 import { resolveColliders } from './colliders.js';
-import { deriveSuspension, tyreGripFactor } from './suspensionTuning.js';
+import { deriveSuspension, tyreGripFactor, baseTyreGrip } from './suspensionTuning.js';
 import { FIXED_STEP } from './physics.js';
 import {
   DRIVE_TUNING, shouldUseDriftBrake, steeringRatioForSpeed,
@@ -183,7 +183,6 @@ export class VehiclePhysics {
     const chassis = this.chassis, vehicle = this.vehicle;
     const q = chassis.quaternion;
     const mass = chassis.mass;
-    const grip = surface.grip;
     const forwardSpeed = chassis.velocity.dot(q.vmult(_axisZ, _fwd));
 
     chassis.linearDamping = 0.02 + 0.06 * (surface.drag - 1);
@@ -221,7 +220,7 @@ export class VehiclePhysics {
     // the vehicle straight through the corner.
     this.driftAssist = shouldUseDriftBrake(input, forwardSpeed);
     this.offroad = offroad;
-    this.baseGrip = (offroad ? 1.0 : 0.9) * grip * (this.lowRange ? 1.06 : 1);
+    this.baseGrip = baseTyreGrip(surface, this.lowRange);
 
     for (let i = 0; i < 4; i++) {
       // Every wheel remains driven; low range increases torque, not the top-speed target.

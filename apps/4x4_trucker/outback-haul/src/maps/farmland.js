@@ -169,6 +169,41 @@ export default {
       signs: [{ label: 'RIVER & RIDGE', arrow: '→' }],
     });
 
+    // Fingerposts at the other farm-road junctions make the valley network legible from either approach.
+    // Each is kept beyond the gravel shoulder and outside the farmyard footprint.
+    addDirectionSignpost(group, heightAt, {
+      x: 260, z: 215, yaw: -Math.PI / 4, accent: '#d8c98b',
+      signs: [
+        { label: 'MAPLE FARM', arrow: '↙' },
+        { label: 'ORCHARD GATE', arrow: '↓' },
+        { label: 'RIVER & RIDGE', arrow: '↙' },
+      ],
+    });
+    addDirectionSignpost(group, heightAt, {
+      x: -250, z: 255, yaw: Math.PI / 4, accent: '#d8c98b',
+      signs: [
+        { label: 'MAPLE FARM', arrow: '↘' },
+        { label: 'STONE BRIDGE', arrow: '↓' },
+        { label: 'OUTBACK', arrow: '↘' },
+      ],
+    });
+    addDirectionSignpost(group, heightAt, {
+      x: 190, z: -245, yaw: Math.PI / 2, accent: '#d8c98b',
+      signs: [
+        { label: 'MAPLE FARM', arrow: '↖' },
+        { label: 'BROOK MILL', arrow: '↗' },
+        { label: 'METRO CITY', arrow: '←' },
+      ],
+    });
+    addDirectionSignpost(group, heightAt, {
+      x: -300, z: -190, yaw: -Math.PI / 2, accent: '#d8c98b',
+      signs: [
+        { label: 'MAPLE FARM', arrow: '↗' },
+        { label: 'HILLCREST BARN', arrow: '↗' },
+        { label: 'RIVER & RIDGE', arrow: '↙' },
+      ],
+    });
+
     const rng = makeRng(21);
     const lambert = (c) => new MeshLambertMaterial({ color: c });
 

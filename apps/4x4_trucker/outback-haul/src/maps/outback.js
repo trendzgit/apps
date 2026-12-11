@@ -279,6 +279,40 @@ export default {
       ],
     });
 
+    // Town-branch fingerposts help drivers follow the long red-dirt routes without relying only on the minimap.
+    addDirectionSignpost(group, heightAt, {
+      x: 278, z: 190, yaw: Math.PI / 4, accent: '#d8a36b',
+      signs: [
+        { label: 'RED ROCK', arrow: '↑' },
+        { label: 'MULGA BORE', arrow: '↙' },
+        { label: 'DUSTY CREEK', arrow: '↙' },
+      ],
+    });
+    addDirectionSignpost(group, heightAt, {
+      x: 164, z: -268, yaw: Math.PI / 2, accent: '#d8a36b',
+      signs: [
+        { label: 'MULGA BORE', arrow: '↑' },
+        { label: 'RED ROCK', arrow: '↖' },
+        { label: 'DUSTY CREEK', arrow: '↖' },
+      ],
+    });
+    addDirectionSignpost(group, heightAt, {
+      x: -254, z: 246, yaw: -Math.PI / 4, accent: '#d8a36b',
+      signs: [
+        { label: 'COOBER FLAT', arrow: '↑' },
+        { label: 'WILGA WELL', arrow: '↓' },
+        { label: 'DUSTY CREEK', arrow: '↘' },
+      ],
+    });
+    addDirectionSignpost(group, heightAt, {
+      x: -314, z: -207, yaw: -Math.PI / 2, accent: '#d8a36b',
+      signs: [
+        { label: 'WILGA WELL', arrow: '↑' },
+        { label: 'COOBER FLAT', arrow: '↖' },
+        { label: 'DUSTY CREEK', arrow: '↗' },
+      ],
+    });
+
     // NOTE: RNG call order is part of the world's identity. Don't reorder.
     const rng = makeRng(7);
 

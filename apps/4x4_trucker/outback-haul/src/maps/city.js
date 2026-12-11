@@ -377,6 +377,33 @@ export default {
       ],
     });
 
+    // Larger district intersections get a fingerpost on the corner sidewalk, clear of the travel lanes.
+    const districtSigns = [
+      { x: 12, z: 12, yaw: 0, signs: [
+        { label: 'CENTRAL STATION', arrow: '↑' },
+        { label: 'MARKET SQUARE', arrow: '←' },
+        { label: 'GREEN VALLEY', arrow: '↓' },
+      ] },
+      { x: -324, z: 180, yaw: 0, signs: [
+        { label: 'MARKET SQUARE', arrow: '↑' },
+        { label: 'OLD TOWN DEPOT', arrow: '↓' },
+        { label: 'CENTRAL STATION', arrow: '→' },
+      ] },
+      { x: 180, z: 264, yaw: Math.PI / 2, signs: [
+        { label: 'TECH PARK', arrow: '↑' },
+        { label: 'CENTRAL STATION', arrow: '←' },
+        { label: 'HARBOR DOCKS', arrow: '→' },
+      ] },
+      { x: 264, z: -324, yaw: Math.PI / 2, signs: [
+        { label: 'HARBOR DOCKS', arrow: '↑' },
+        { label: 'OLD TOWN DEPOT', arrow: '←' },
+        { label: 'OUTBACK', arrow: '↓' },
+      ] },
+    ];
+    for (const sign of districtSigns) {
+      addDirectionSignpost(group, () => 0, { ...sign, accent: '#d8e1e6', scale: 0.92 });
+    }
+
     const L = getLayout();
     const rng = makeRng(99);
     const T = makeTextures(rng);

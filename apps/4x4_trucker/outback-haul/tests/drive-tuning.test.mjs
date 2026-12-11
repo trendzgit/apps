@@ -4,6 +4,7 @@ import {
   DRIVE_TUNING, shouldUseDriftBrake, steeringRatioForSpeed,
   steeringResponseForSpeed, wheelBrakeFraction,
 } from '../src/engine/driveTuning.js';
+import { baseTyreGrip } from '../src/engine/suspensionTuning.js';
 
 test('steering retains useful angle at speed and stays progressive', () => {
   assert.equal(steeringRatioForSpeed(0), 1);
@@ -31,4 +32,14 @@ test('drift keeps front brake authority while biasing braking to the rear axle',
   assert.ok(Math.abs(drift.reduce((a, b) => a + b, 0) - 1) < 1e-12);
   assert.ok(drift[0] > drift[1] && drift[2] > drift[3]);
   assert.ok(drift[1] > 0 && drift[3] > 0, 'front braking must remain available');
+});
+
+
+test('baseline tyre grip is a little firmer on road and gravel while loose surfaces stay distinct', () => {
+  assert.equal(baseTyreGrip({ grip: 1, offroad: false }), 1.02);
+  assert.equal(baseTyreGrip({ grip: 1, offroad: true }), 1.08);
+  assert.ok(baseTyreGrip({ grip: 0.5, offroad: true }) < baseTyreGrip({ grip: 1, offroad: true }) * 0.51,
+    'mud must remain materially lower-grip than packed gravel');
+  assert.ok(Math.abs(baseTyreGrip({ grip: 1, offroad: true }, true) - 1.1448) < 1e-10,
+    'low range keeps its existing small grip multiplier');
 });
