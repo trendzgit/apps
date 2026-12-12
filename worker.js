@@ -4,10 +4,10 @@
 // is why /api/nse/* answered 404. This file mounts the very same handlers, so one copy of the code serves
 // both kinds of project and nothing under functions/ had to change.
 
-import { onRequest as health } from "../functions/api/nse/health.js";
-import { onRequest as status } from "../functions/api/nse/status.js";
-import { onRequest as symbols } from "../functions/api/nse/symbols.js";
-import { onRequest as history } from "../functions/api/nse/history/[symbol].js";
+import { onRequest as health } from "./functions/api/nse/health.js";
+import { onRequest as status } from "./functions/api/nse/status.js";
+import { onRequest as symbols } from "./functions/api/nse/symbols.js";
+import { onRequest as history } from "./functions/api/nse/history/[symbol].js";
 
 const HISTORY_ROUTE = /^\/api\/nse\/history\/([^/]+)$/;
 
