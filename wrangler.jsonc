@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // Must equal the name of your Worker in the Cloudflare dashboard (your build log says "apps").
   "name": "apps",
-  "main": "src/worker.js",
+  "main": "./worker.js",
   "compatibility_date": "2026-12-08",
   "observability": { "enabled": true },
   "assets": {
