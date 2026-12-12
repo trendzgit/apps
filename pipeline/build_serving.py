@@ -367,7 +367,7 @@ def main() -> None:
                         help="active = symbols with a bar in the last --active-days (default); all = also delisted")
     parser.add_argument("--active-days", type=int, default=15)
     parser.add_argument("--only", default="", help="comma separated symbols (testing): skips symbols.json and meta.json")
-    parser.add_argument("--workers", type=int, default=16)
+    parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--nifty-csv", default=str(Path(__file__).with_name("nifty200.csv")),
                         help="fallback Nifty 200 CSV if NSE blocks the download")
     args = parser.parse_args()
