@@ -1,0 +1,716 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>NSE RSI / ADX Desk</title>
+  <meta name="description" content="NSE 200 technical indicator viewer: Daily, Weekly and Monthly RSI and ADX charts." />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080d18;
+      --panel: #101827;
+      --panel-2: #0d1523;
+      --panel-3: #152033;
+      --line: #253249;
+      --line-soft: rgba(148,163,184,.13);
+      --text: #e7edf7;
+      --muted: #8b9ab1;
+      --muted-2: #64748b;
+      --green: #35c99a;
+      --red: #fb7185;
+      --violet: #a78bfa;
+      --blue: #69a9ff;
+      --amber: #f4bd65;
+      --radius: 15px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(ellipse at 78% -10%, rgba(49,91,148,.18), transparent 32%), var(--bg); color: var(--text); min-height: 100vh; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .app { display: grid; grid-template-columns: 270px minmax(0,1fr); min-height: 100vh; }
+    .sidebar { background: rgba(12,19,32,.96); border-right: 1px solid var(--line); padding: 21px 16px 16px; display: flex; flex-direction: column; min-height: 100vh; }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 2px 5px 23px; }
+    .brand-mark { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: linear-gradient(145deg,#2765a8,#263a69); color: #eaf4ff; box-shadow: 0 5px 18px rgba(31,104,190,.25); font-weight: 800; letter-spacing: -.8px; }
+    .brand-name { font-size: 14px; font-weight: 750; letter-spacing: .02em; }
+    .brand-sub { color: var(--muted); font-size: 10px; margin-top: 3px; letter-spacing: .11em; text-transform: uppercase; }
+    .side-label { color: #65758e; text-transform: uppercase; letter-spacing: .12em; font-size: 10px; font-weight: 750; margin: 10px 5px 9px; }
+    .search-wrap { position: relative; }
+    .search-wrap span { position: absolute; left: 11px; top: 9px; color: var(--muted-2); font-size: 14px; }
+    .search { width: 100%; height: 37px; background: #0a1220; border: 1px solid #28364c; border-radius: 9px; padding: 0 11px 0 31px; color: var(--text); outline: none; font-size: 12px; }
+    .search:focus, .manual-input:focus { border-color: #5287c7; box-shadow: 0 0 0 3px rgba(82,135,199,.13); }
+    .list-meta { display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:10px; padding: 12px 5px 7px; }
+    .symbol-list { overflow-y: auto; min-height: 140px; max-height: calc(100vh - 365px); padding-right: 3px; }
+    .symbol-btn { display:flex; justify-content:space-between; align-items:center; width:100%; border:1px solid transparent; background:transparent; color:#cbd5e1; border-radius:8px; padding:8px 9px; text-align:left; font-size:12px; margin:2px 0; }
+    .symbol-btn:hover { background:#152136; }
+    .symbol-btn.active { background:linear-gradient(90deg,rgba(57,119,191,.2),rgba(57,119,191,.06)); border-color:rgba(92,153,221,.3); color:#eff6ff; }
+    .symbol-btn .mini { color:#64748b; font-size:10px; }
+    .side-tools { border-top:1px solid var(--line); margin-top: auto; padding-top: 14px; display:grid; gap:8px; }
+    .manual-row { display:flex; gap:6px; }
+    .manual-input { min-width:0; flex:1; border:1px solid #28364c; background:#0a1220; color:var(--text); border-radius:8px; padding:8px 9px; outline:0; text-transform:uppercase; font-size:11px; }
+    .btn { border:1px solid #30415b; background:#17243a; color:#dce8f7; border-radius:8px; padding:8px 10px; font-size:11px; font-weight:650; transition:.15s ease; }
+    .btn:hover { background:#20324e; border-color:#49678e; }
+    .btn.primary { background:#245b96; border-color:#3779b8; color:#fff; }
+    .btn.primary:hover { background:#2d6eaf; }
+    .btn.quiet { background:transparent; color:#9eacc0; }
+    .btn:disabled { opacity:.5; cursor:wait; }
+    .side-note { color:#6d7e97; line-height:1.5; font-size:10px; padding:3px 4px 0; }
+    .main { min-width:0; padding:25px 27px 30px; }
+    .topbar { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; margin-bottom:21px; }
+    .eyebrow { color:#7f91aa; font-size:10px; text-transform:uppercase; letter-spacing:.15em; font-weight:750; margin-bottom:7px; }
+    h1 { font-size:25px; letter-spacing:-.045em; margin:0; font-weight:760; }
+    .subline { color:var(--muted); font-size:12px; margin-top:7px; }
+    .top-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+    .status-pill { display:inline-flex; align-items:center; gap:7px; border:1px solid #2a3d53; background:#101c2b; border-radius:999px; padding:7px 10px; color:#a8b7ca; font-size:10px; white-space:nowrap; }
+    .dot { width:6px; height:6px; border-radius:50%; background:var(--green); box-shadow:0 0 8px rgba(53,201,154,.45); }
+    .metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:11px; margin-bottom:17px; }
+    .metric { background:linear-gradient(150deg,rgba(21,33,52,.95),rgba(13,22,36,.98)); border:1px solid var(--line); border-radius:12px; padding:13px 15px; min-height:83px; }
+    .metric-label { color:#8393a9; font-size:10px; font-weight:650; letter-spacing:.06em; text-transform:uppercase; }
+    .metric-value { font-size:22px; font-weight:730; letter-spacing:-.04em; margin-top:8px; font-variant-numeric:tabular-nums; }
+    .metric-foot { font-size:10px; color:#74859d; margin-top:3px; }
+    .notice { display:none; border-radius:10px; border:1px solid rgba(244,189,101,.28); background:rgba(119,77,20,.13); padding:10px 12px; color:#e9c98f; font-size:11px; line-height:1.5; margin-bottom:14px; }
+    .notice.show { display:block; }
+    .notice.error { border-color:rgba(251,113,133,.3); background:rgba(127,29,29,.14); color:#fda4af; }
+    .overview { display:flex; align-items:center; justify-content:space-between; gap:12px; margin: 20px 1px 11px; }
+    .section-title { font-size:13px; font-weight:730; letter-spacing:-.01em; }
+    .section-note { font-size:10px; color:var(--muted); margin-top:4px; }
+    .timeframes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; align-items:start; }
+    .tf-card { border:1px solid var(--line); border-radius:var(--radius); background:linear-gradient(180deg,rgba(17,27,44,.98),rgba(12,20,33,.98)); overflow:hidden; min-width:0; box-shadow:0 9px 26px rgba(0,0,0,.1); }
+    .tf-head { display:flex; justify-content:space-between; align-items:center; padding:14px 14px 11px; border-bottom:1px solid var(--line-soft); }
+    .tf-name { font-size:13px; font-weight:740; }
+    .tf-period { color:#70819a; font-size:9px; letter-spacing:.08em; text-transform:uppercase; }
+    .chart-block { padding:10px 12px 7px; border-bottom:1px solid rgba(148,163,184,.08); }
+    .chart-block:last-child { border-bottom:0; padding-bottom:13px; }
+    .chart-top { display:flex; justify-content:space-between; align-items:center; gap:6px; margin:0 1px 5px; }
+    .chart-title { color:#94a5bb; font-size:9px; font-weight:720; letter-spacing:.1em; text-transform:uppercase; }
+    .chart-value { color:#dce7f5; font-size:10px; font-weight:700; font-variant-numeric:tabular-nums; }
+    .canvas-wrap { position:relative; width:100%; height:123px; }
+    .canvas-wrap.price { height:160px; }
+    .canvas-wrap.adx { height:133px; }
+    .legend-mini { display:flex; gap:9px; color:#8292a7; font-size:9px; }
+    .legend-mini i { display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:4px; vertical-align:1px; }
+    .empty { border:1px dashed #2a3b54; border-radius:16px; min-height:400px; display:grid; place-items:center; text-align:center; padding:30px; background:rgba(15,24,39,.52); }
+    .empty-icon { width:54px; height:54px; border:1px solid #304761; background:#12233a; color:#8eb9e7; border-radius:16px; display:grid; place-items:center; font-size:24px; margin:0 auto 15px; }
+    .empty h2 { font-size:17px; margin:0 0 8px; }
+    .empty p { max-width:410px; color:#8292a7; font-size:12px; line-height:1.65; margin:0 auto 18px; }
+    .empty-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; }
+    .footer { color:#61718a; font-size:10px; line-height:1.6; margin:17px 2px 0; }
+    .loading { color:#9eb3cf; font-size:12px; }
+    .spinner { display:inline-block; width:12px; height:12px; border:2px solid #526783; border-top-color:#a8d2ff; border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; margin-right:6px; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .mobile-head { display:none; }
+    input[type=file] { display:none; }
+    @media (max-width:1200px) { .timeframes { grid-template-columns:1fr; } .tf-card { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); } .tf-head { grid-column:1/-1; } .chart-block { border-bottom:0; border-right:1px solid rgba(148,163,184,.08); } .chart-block:last-child { border-right:0; } .canvas-wrap.price {height:150px;} }
+    @media (max-width:850px) { .app {grid-template-columns:1fr;} .sidebar {min-height:unset; border-right:0; border-bottom:1px solid var(--line); padding:13px 15px;} .brand {padding-bottom:10px;} .side-label,.list-meta,.symbol-list,.side-note {display:none;} .side-tools {border:0; padding:0; margin:0; display:flex; flex-wrap:wrap;} .side-tools .manual-row {flex:1; min-width:190px;} .main {padding:20px 15px 26px;} .metrics {grid-template-columns:repeat(2,minmax(0,1fr));} .topbar {align-items:flex-start; flex-direction:column;} .top-actions {justify-content:flex-start;} .tf-card {display:block;} .chart-block {border-right:0; border-bottom:1px solid rgba(148,163,184,.08);} .chart-block:last-child {border-bottom:0;} .canvas-wrap.price {height:175px;} }
+    @media (max-width:480px) { h1 {font-size:21px;} .main {padding:17px 11px 23px;} .metrics {gap:8px;} .metric {padding:11px; min-height:76px;} .metric-value {font-size:19px;} .top-actions {gap:6px;} .status-pill {font-size:9px;} .overview {align-items:flex-start; flex-direction:column;} }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">N</div>
+        <div><div class="brand-name">NSE RSI / ADX DESK</div><div class="brand-sub">Technical market viewer</div></div>
+      </div>
+      <div class="side-label">Universe</div>
+      <div class="search-wrap"><span>⌕</span><input id="symbolSearch" class="search" type="search" placeholder="Find a stock…" autocomplete="off" /></div>
+      <div class="list-meta"><span id="listLabel">Loading constituents…</span><span id="listCount">—</span></div>
+      <div id="symbolList" class="symbol-list" aria-label="Stock symbols"></div>
+      <div class="side-tools">
+        <div class="manual-row"><input id="manualSymbol" class="manual-input" placeholder="Add symbol e.g. RELIANCE" maxlength="30"/><button id="addSymbol" class="btn">Add</button></div>
+        <button id="refreshSymbols" class="btn quiet">↻ Refresh constituent list</button>
+        <label class="btn quiet" for="symbolsCsv" style="text-align:center">⇧ Import symbol CSV</label>
+        <input id="symbolsCsv" type="file" accept=".csv,text/csv" />
+        <div class="side-note" id="sourceNote">NIFTY 200 constituents come from your stored symbols.json. Add a symbol manually only if it is in your NSE dataset.</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">Technical analysis / NSE cash market</div>
+          <h1 id="pageTitle">Daily · Weekly · Monthly</h1>
+          <div class="subline" id="pageSub">Choose a stock to inspect its price, RSI and directional trend strength.</div>
+        </div>
+        <div class="top-actions">
+          <span class="status-pill"><span class="dot"></span><span id="dataStatus">Waiting for selection</span></span>
+          <button class="btn" id="refreshData" disabled>↻ Update dataset</button>
+          <label class="btn" for="ohlcCsv">⇧ Import OHLC CSV</label>
+          <input id="ohlcCsv" type="file" accept=".csv,text/csv" />
+        </div>
+      </header>
+
+      <div id="notice" class="notice" role="status"></div>
+      <section id="metrics" class="metrics" hidden>
+        <div class="metric"><div class="metric-label">Latest close</div><div class="metric-value" id="mClose">—</div><div class="metric-foot" id="mCloseFoot">Adjusted close · INR</div></div>
+        <div class="metric"><div class="metric-label">Daily RSI (14)</div><div class="metric-value" id="mRsi">—</div><div class="metric-foot" id="mRsiFoot">Neutral zone</div></div>
+        <div class="metric"><div class="metric-label">Daily ADX (14)</div><div class="metric-value" id="mAdx">—</div><div class="metric-foot" id="mAdxFoot">Trend strength</div></div>
+        <div class="metric"><div class="metric-label">Directional bias</div><div class="metric-value" id="mDi">—</div><div class="metric-foot" id="mDiFoot">+DI versus -DI</div></div>
+      </section>
+
+      <section id="emptyState" class="empty">
+        <div>
+          <div class="empty-icon">⌁</div>
+          <h2>Your technical analysis workspace</h2>
+          <p>Choose a symbol from the list, search for a company, or load the built-in demo to preview all nine charts. This first web version mirrors the attached desktop viewer; it does not generate buy or sell signals.</p>
+          <div class="empty-actions"><button class="btn primary" id="loadDemo">Preview demo charts</button><button class="btn" id="chooseFirst">Load first available stock</button></div>
+        </div>
+      </section>
+
+      <section id="chartArea" hidden>
+        <div class="overview">
+          <div><div class="section-title">Multi-timeframe technical view</div><div class="section-note" id="chartNote">Price, RSI and ADX / +DI / -DI · indicator period 14</div></div>
+          <div class="status-pill" id="lastBarPill">Last bar —</div>
+        </div>
+        <div class="timeframes">
+          <article class="tf-card">
+            <div class="tf-head"><div class="tf-name">Daily</div><div class="tf-period">Last 250 bars</div></div>
+            <div class="chart-block"><div class="chart-top"><span class="chart-title">Close price</span><span class="chart-value" id="dailyClose">—</span></div><div class="canvas-wrap price"><canvas id="dailyPrice"></canvas></div></div>
+            <div class="chart-block"><div class="chart-top"><span class="chart-title">Relative strength index</span><span class="chart-value" id="dailyRsi">—</span></div><div class="canvas-wrap"><canvas id="dailyRsiChart"></canvas></div></div>
+            <div class="chart-block"><div class="chart-top"><span class="chart-title">ADX / directional indicators</span><span class="chart-value" id="dailyAdx">—</span></div><div class="legend-mini"><span><i style="background:#d1d9e6"></i>ADX</span><span><i style="background:#35c99a"></i>+DI</span><span><i style="background:#fb7185"></i>-DI</span></div><div class="canvas-wrap adx"><canvas id="dailyAdxChart"></canvas></div></div>
+          </article>
+          <article class="tf-card">
+            <div class="tf-head"><div class="tf-name">Weekly</div><div class="tf-period">Last 156 bars · W-FRI</div></div>
+            <div class="chart-block"><div class="chart-top"><span class="chart-title">Close price</span><span class="chart-value" id="weeklyClose">—</span></div><div class="canvas-wrap price"><canvas id="weeklyPrice"></canvas></div></div>
+            <div class="chart-block"><div class="chart-top"><span class="chart-title">Relative strength index</span><span class="chart-value" id="weeklyRsi">—</span></div><div class="canvas-wrap"><canvas id="weeklyRsiChart"></canvas></div></div>
+            <div class="chart-block"><div class="chart-top"><span class="chart-title">ADX / directional indicators</span><span class="chart-value" id="weeklyAdx">—</span></div><div class="legend-mini"><span><i style="background:#d1d9e6"></i>ADX</span><span><i style="background:#35c99a"></i>+DI</span><span><i style="background:#fb7185"></i>-DI</span></div><div class="canvas-wrap adx"><canvas id="weeklyAdxChart"></canvas></div></div>
+          </article>
+          <article class="tf-card">
+            <div class="tf-head"><div class="tf-name">Monthly</div><div class="tf-period">Last 96 bars · Month end</div></div>
+            <div class="chart-block"><div class="chart-top"><span class="chart-title">Close price</span><span class="chart-value" id="monthlyClose">—</span></div><div class="canvas-wrap price"><canvas id="monthlyPrice"></canvas></div></div>
+            <div class="chart-block"><div class="chart-top"><span class="chart-title">Relative strength index</span><span class="chart-value" id="monthlyRsi">—</span></div><div class="canvas-wrap"><canvas id="monthlyRsiChart"></canvas></div></div>
+            <div class="chart-block"><div class="chart-top"><span class="chart-title">ADX / directional indicators</span><span class="chart-value" id="monthlyAdx">—</span></div><div class="legend-mini"><span><i style="background:#d1d9e6"></i>ADX</span><span><i style="background:#35c99a"></i>+DI</span><span><i style="background:#fb7185"></i>-DI</span></div><div class="canvas-wrap adx"><canvas id="monthlyAdxChart"></canvas></div></div>
+          </article>
+        </div>
+      </section>
+      <div class="footer">RSI and ADX use 14-period Wilder-style exponential smoothing. Weekly bars are grouped W-FRI; monthly bars use calendar month-end. Indicators are calculated on the full available history before chart trimming. Data source: the /api/nse routes, backed by a Backblaze B2 dataset of back-adjusted NSE end-of-day data that is refreshed every evening (Yahoo Finance is only a fallback). This is an indicator viewer, not investment advice or an execution system.</div>
+    </main>
+  </div>
+
+<script>
+(() => {
+  const PERIOD = 14;
+  // ---- Data source switch ----
+  // "legacy": the /api/nse routes from the original build. Default for now.
+  // "supabase": Edge Function API, not set up yet. "repo": Parquet in a public GitHub repo, not set up yet.
+  // Override per page load with ?source=legacy, ?source=supabase or ?source=repo.
+  const CONFIG = {
+    source: "legacy",
+    fallbackToRepo: true,   // only applies when source is "supabase" and Supabase is unreachable
+    legacy: { api: "/api/nse" },
+    supabase: { api: "https://YOUR_PROJECT_REF.supabase.co/functions/v1/nse" },
+    repo: {
+      raw: "https://raw.githubusercontent.com/YOUR_USER/YOUR_REPO/main/data",
+      parser: "https://cdn.jsdelivr.net/npm/hyparquet@1.33.2/src/hyparquet.min.js",
+    },
+  };
+  const requestedSource = new URLSearchParams(location.search).get("source");
+  let activeSource = ["legacy", "supabase", "repo"].includes(requestedSource) ? requestedSource : CONFIG.source;
+  const state = { symbols: [], selected: null, charts: [], raw: [], source: "", isDemo: false, isCsv: false, official: false };
+  const $ = (id) => document.getElementById(id);
+  const money = (v) => Number.isFinite(v) ? v.toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2}) : "—";
+  const num = (v, digits=1) => Number.isFinite(v) ? v.toFixed(digits) : "—";
+
+  function showNotice(message, type="warning") {
+    const el = $("notice");
+    el.textContent = message;
+    el.className = `notice show${type === "error" ? " error" : ""}`;
+  }
+  function clearNotice() { $("notice").className = "notice"; $("notice").textContent = ""; }
+  function setBusy(busy, text) {
+    $("dataStatus").innerHTML = busy ? `<span class="spinner"></span>${text || "Loading data"}` : (text || "Ready");
+    $("refreshData").disabled = busy || !state.selected || state.isDemo || state.isCsv;
+  }
+  function cleanSymbol(value) { return String(value || "").trim().toUpperCase().replace(/\.NS$/, ""); }
+
+  async function loadSymbols() {
+    $("listLabel").textContent = "Loading constituents…";
+    try {
+      const payload = await dataCall("symbols");
+      state.symbols = Array.isArray(payload.symbols) ? payload.symbols : [];
+      state.official = !!payload.official;
+      state.source = payload.source || "unknown source";
+      $("listLabel").textContent = state.official ? "NIFTY 200 constituents" : "Starter symbols";
+      $("sourceNote").textContent = state.official
+        ? `Constituent list loaded from ${state.source}. Price history is retrieved separately.`
+        : "The official constituent download was unavailable. This is a starter list only; add symbols manually or import the official NSE CSV.";
+      if (payload.warning) showNotice(payload.warning);
+      renderSymbols();
+    } catch (error) {
+      state.symbols = ["RELIANCE","HDFCBANK","ICICIBANK","INFY","TCS","SBIN","ITC","LT","BHARTIARTL","AXISBANK","KOTAKBANK","SUNPHARMA","TITAN","MARUTI","WIPRO"];
+      state.official = false;
+      $("listLabel").textContent = "Starter symbols";
+      $("sourceNote").textContent = "Could not retrieve the official list. Add symbols manually or import the NSE constituent CSV.";
+      showNotice(`${error.message}. A short starter list is shown; this is not the full NIFTY 200.`, "error");
+      renderSymbols();
+    }
+  }
+
+  function renderSymbols() {
+    const query = cleanSymbol($("symbolSearch").value);
+    const matches = state.symbols.filter((s) => s.includes(query));
+    $("listCount").textContent = `${matches.length}`;
+    const list = $("symbolList");
+    list.innerHTML = "";
+    matches.forEach((symbol) => {
+      const button = document.createElement("button");
+      button.className = `symbol-btn${state.selected === symbol ? " active" : ""}`;
+      button.type = "button";
+      button.innerHTML = `<span>${symbol}</span><span class="mini">NSE</span>`;
+      button.addEventListener("click", () => loadStock(symbol));
+      list.appendChild(button);
+    });
+    if (!matches.length) {
+      const empty = document.createElement("div");
+      empty.className = "side-note";
+      empty.textContent = "No match. Add the symbol below.";
+      list.appendChild(empty);
+    }
+  }
+
+  function addSymbol(value) {
+    const symbol = cleanSymbol(value);
+    if (!/^[A-Z0-9&._-]{1,30}$/.test(symbol)) {
+      showNotice("Enter a valid NSE symbol, for example RELIANCE or M&M.", "error");
+      return;
+    }
+    if (!state.symbols.includes(symbol)) state.symbols.push(symbol);
+    state.symbols.sort((a,b) => a.localeCompare(b));
+    $("symbolSearch").value = symbol;
+    $("manualSymbol").value = "";
+    renderSymbols();
+    loadStock(symbol);
+  }
+
+  function ema(values, alpha) {
+    const out = new Array(values.length).fill(null);
+    let previous = null;
+    for (let i = 0; i < values.length; i++) {
+      const value = values[i];
+      if (!Number.isFinite(value)) continue;
+      previous = previous === null ? value : (1 - alpha) * previous + alpha * value;
+      out[i] = previous;
+    }
+    return out;
+  }
+
+  function rsi(closes, period=PERIOD) {
+    const delta = closes.map((close, i) => i === 0 ? null : close - closes[i-1]);
+    const gains = delta.map((d) => Number.isFinite(d) ? Math.max(d, 0) : null);
+    const losses = delta.map((d) => Number.isFinite(d) ? Math.max(-d, 0) : null);
+    const avgGain = ema(gains, 1/period);
+    const avgLoss = ema(losses, 1/period);
+    return closes.map((_, i) => {
+      const up = avgGain[i], down = avgLoss[i];
+      if (!Number.isFinite(up) || !Number.isFinite(down)) return null;
+      if (down === 0) return up === 0 ? null : 100;
+      return 100 - 100 / (1 + up/down);
+    });
+  }
+
+  function adx(bars, period=PERIOD) {
+    const plusDM = [], minusDM = [], tr = [];
+    for (let i = 0; i < bars.length; i++) {
+      if (i === 0) {
+        plusDM.push(0); minusDM.push(0);
+        tr.push(bars[i].high - bars[i].low);
+        continue;
+      }
+      const up = bars[i].high - bars[i-1].high;
+      const down = bars[i-1].low - bars[i].low;
+      plusDM.push(up > down && up > 0 ? up : 0);
+      minusDM.push(down > up && down > 0 ? down : 0);
+      tr.push(Math.max(
+        bars[i].high - bars[i].low,
+        Math.abs(bars[i].high - bars[i-1].close),
+        Math.abs(bars[i].low - bars[i-1].close)
+      ));
+    }
+    const alpha = 1/period;
+    const atr = ema(tr, alpha);
+    const plusSmooth = ema(plusDM, alpha);
+    const minusSmooth = ema(minusDM, alpha);
+    const plusDI = bars.map((_,i) => atr[i] > 0 ? 100*plusSmooth[i]/atr[i] : null);
+    const minusDI = bars.map((_,i) => atr[i] > 0 ? 100*minusSmooth[i]/atr[i] : null);
+    const dx = bars.map((_,i) => {
+      const sum = plusDI[i] + minusDI[i];
+      return Number.isFinite(sum) && sum > 0 ? 100*Math.abs(plusDI[i]-minusDI[i])/sum : null;
+    });
+    return { adx: ema(dx, alpha), plusDI, minusDI };
+  }
+
+  function calculate(bars) {
+    const closes = bars.map((b) => b.close);
+    const rsiValues = rsi(closes);
+    const directional = adx(bars);
+    return bars.map((bar,i) => ({ ...bar, rsi:rsiValues[i], adx:directional.adx[i], plusDI:directional.plusDI[i], minusDI:directional.minusDI[i] }));
+  }
+
+  function bucketBars(bars, mode) {
+    if (mode === "Daily") return bars;
+    const groups = new Map();
+    bars.forEach((bar) => {
+      const d = new Date(`${bar.date}T00:00:00Z`);
+      let key;
+      if (mode === "Weekly") {
+        const day = d.getUTCDay();
+        d.setUTCDate(d.getUTCDate() + ((5 - day + 7) % 7));
+        key = d.toISOString().slice(0,10);
+      } else {
+        key = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth()+1, 0)).toISOString().slice(0,10);
+      }
+      const existing = groups.get(key);
+      if (!existing) groups.set(key, { date:key, open:bar.open, high:bar.high, low:bar.low, close:bar.close, volume:bar.volume });
+      else {
+        existing.high = Math.max(existing.high, bar.high);
+        existing.low = Math.min(existing.low, bar.low);
+        existing.close = bar.close;
+        if (Number.isFinite(bar.volume)) existing.volume = (existing.volume || 0) + bar.volume;
+      }
+    });
+    return [...groups.values()].sort((a,b) => a.date.localeCompare(b.date));
+  }
+
+  function fmtDate(date, mode) {
+    const d = new Date(`${date}T00:00:00Z`);
+    if (mode === "Daily") return d.toLocaleDateString("en-GB", {day:"2-digit",month:"short",timeZone:"UTC"});
+    if (mode === "Weekly") return d.toLocaleDateString("en-GB", {day:"2-digit",month:"short",timeZone:"UTC"});
+    return d.toLocaleDateString("en-GB", {month:"short",year:"2-digit",timeZone:"UTC"});
+  }
+
+  const gridColor = "rgba(148,163,184,.11)";
+  const tickColor = "#70819a";
+  function baseOptions(min=undefined, max=undefined) {
+    return {
+      responsive:true, maintainAspectRatio:false, animation:false,
+      interaction:{intersect:false,mode:"index"},
+      plugins:{legend:{display:false},tooltip:{backgroundColor:"#101b2b",borderColor:"#344761",borderWidth:1,titleColor:"#dbeafe",bodyColor:"#cbd5e1",displayColors:true,padding:9}},
+      scales:{
+        x:{grid:{display:false},ticks:{color:tickColor,maxTicksLimit:5,maxRotation:0,font:{size:9}},border:{display:false}},
+        y:{grid:{color:gridColor},ticks:{color:tickColor,maxTicksLimit:4,font:{size:9}},border:{display:false},...(min !== undefined?{min}:{}),...(max !== undefined?{max}:{})}
+      },
+      elements:{line:{tension:.16,borderWidth:1.45},point:{radius:0,hitRadius:7,hoverRadius:2}}
+    };
+  }
+  function makeChart(id, labels, datasets, options={}) {
+    const canvas = $(id);
+    const chart = new Chart(canvas, {type:"line", data:{labels,datasets}, options:{...baseOptions(options.min,options.max), ...options.extra}});
+    state.charts.push(chart);
+    return chart;
+  }
+  function destroyCharts() { state.charts.forEach(c => c.destroy()); state.charts=[]; }
+
+  function renderTimeframe(name, bars, limit) {
+    const calculated = calculate(bucketBars(bars, name));
+    const view = calculated.slice(-limit);
+    const labels = view.map((b) => fmtDate(b.date,name));
+    const last = view[view.length-1] || {};
+    const closeText = money(last.close);
+    const rsiText = num(last.rsi);
+    const adxText = num(last.adx);
+    const prefix = name.toLowerCase();
+    $(`${prefix}Close`).textContent = closeText;
+    $(`${prefix}Rsi`).textContent = `RSI ${rsiText}`;
+    $(`${prefix}Adx`).textContent = `ADX ${adxText}`;
+
+    makeChart(`${prefix}Price`, labels, [{label:"Close",data:view.map(b=>b.close),borderColor:"#c5d0df",backgroundColor:"rgba(148,163,184,.07)",fill:true}], {extra:{scales:{...baseOptions().scales,y:{...baseOptions().scales.y,ticks:{...baseOptions().scales.y.ticks,callback:(v)=>Number(v).toLocaleString("en-IN",{notation:"compact",maximumFractionDigits:1})}}}}});
+    makeChart(`${prefix}RsiChart`, labels, [{label:"RSI",data:view.map(b=>b.rsi),borderColor:"#a78bfa",backgroundColor:"rgba(167,139,250,.08)",fill:false}], {min:0,max:100,extra:{plugins:{...baseOptions().plugins,annotation:{annotations:{}}},scales:{x:baseOptions().scales.x,y:{...baseOptions(0,100).scales.y,min:0,max:100,afterBuildTicks:(axis)=>{axis.ticks=[{value:30},{value:50},{value:70}];}}}}});
+    makeChart(`${prefix}AdxChart`, labels, [
+      {label:"ADX",data:view.map(b=>b.adx),borderColor:"#d1d9e6"},
+      {label:"+DI",data:view.map(b=>b.plusDI),borderColor:"#35c99a"},
+      {label:"-DI",data:view.map(b=>b.minusDI),borderColor:"#fb7185"}
+    ], {extra:{scales:{...baseOptions().scales,y:{...baseOptions().scales.y,beginAtZero:true}}}});
+    return { last, count:view.length };
+  }
+
+  function updateMetrics(bars, symbol) {
+    const latest = calculate(bars).at(-1) || {};
+    $("metrics").hidden = false;
+    $("mClose").textContent = money(latest.close);
+    $("mRsi").textContent = num(latest.rsi);
+    $("mAdx").textContent = num(latest.adx);
+    const diff = latest.plusDI - latest.minusDI;
+    $("mDi").textContent = Number.isFinite(diff) ? (diff > 0 ? "+DI leading" : diff < 0 ? "−DI leading" : "Balanced") : "—";
+    $("mDi").style.fontSize = "15px";
+    $("mDi").style.color = diff > 0 ? "var(--green)" : diff < 0 ? "var(--red)" : "var(--text)";
+    $("mCloseFoot").textContent = `${symbol} · Close in INR · ${bars.length.toLocaleString()} daily bars`;
+    $("mRsiFoot").textContent = Number.isFinite(latest.rsi) ? (latest.rsi >= 70 ? "Above 70 · elevated" : latest.rsi <= 30 ? "Below 30 · depressed" : "Between 30 and 70") : "Insufficient data";
+    $("mAdxFoot").textContent = Number.isFinite(latest.adx) ? (latest.adx >= 25 ? "Above 25 · stronger trend" : "Below 25 · weaker trend") : "Insufficient data";
+    $("mDiFoot").textContent = `+DI ${num(latest.plusDI)} · −DI ${num(latest.minusDI)}`;
+  }
+
+  function renderStock(symbol, bars, options={}) {
+    if (typeof Chart === "undefined") {
+      showNotice("Chart.js could not load. Check your internet connection or CDN access.", "error");
+      return;
+    }
+    destroyCharts();
+    state.selected = symbol;
+    state.raw = bars;
+    state.isDemo = !!options.demo;
+    state.isCsv = !!options.csv;
+    $("emptyState").hidden = true;
+    $("chartArea").hidden = false;
+    $("pageTitle").textContent = symbol;
+    $("pageSub").textContent = options.demo ? "Synthetic demo data · charts only · not real market prices" : options.csv ? `CSV-imported historical OHLC · ${state.source}` : `NSE · Historical adjusted OHLC · ${state.source || "NSE dataset"}`;
+    $("chartNote").textContent = `${bars.length.toLocaleString()} daily bars · RSI / ADX period ${PERIOD} · calculated on full history before trimming`;
+    $("lastBarPill").textContent = `Last bar · ${bars.at(-1)?.date || "—"}`;
+    $("refreshData").disabled = state.isDemo || state.isCsv;
+    updateMetrics(bars, symbol);
+    renderTimeframe("Daily", bars, 250);
+    renderTimeframe("Weekly", bars, 156);
+    renderTimeframe("Monthly", bars, 96);
+    $("dataStatus").textContent = options.demo ? "Demo data" : "Historical data loaded";
+    renderSymbols();
+  }
+
+  async function loadStock(symbol, force = false) {
+    symbol = cleanSymbol(symbol);
+    if (!/^[A-Z0-9&._-]{1,30}$/.test(symbol)) return;
+    clearNotice();
+    setBusy(true, `Loading ${symbol}`);
+    $("pageTitle").textContent = symbol;
+    $("pageSub").textContent = "Fetching daily history and calculating indicators…";
+    $("refreshData").disabled = true;
+    try {
+      const payload = await dataCall("history", symbol, force);
+      const bars = (payload.data || []).map((r) => ({...r, high:Number(r.high), low:Number(r.low), close:Number(r.close), open:Number(r.open)}))
+        .filter((r) => r.date && Number.isFinite(r.high) && Number.isFinite(r.low) && Number.isFinite(r.close))
+        .sort((a,b) => a.date.localeCompare(b.date));
+      if (bars.length < 30) throw new Error("Not enough valid history to calculate the indicators.");
+      state.source = payload.source || "NSE dataset";
+      renderStock(symbol, bars);
+      if (!payload.adjusted) showNotice("This series is not back-adjusted, so splits or bonus issues may show as price drops. Check the dataset build.");
+      else if (freshness && !freshness.is_current && freshness.job?.state !== "running") showNotice(`Stored data ends on ${freshness.last_bar_date}. The latest session is not in the dataset yet.`);
+    } catch (error) {
+      setBusy(false, "Could not load data");
+      $("pageSub").textContent = "History could not be loaded. You can try again or import an OHLC CSV.";
+      showNotice(error.message, "error");
+      $("refreshData").disabled = !state.selected || state.isDemo || state.isCsv;
+    }
+  }
+
+  function generateDemo() {
+    const bars = [];
+    let close = 850;
+    const start = new Date(Date.UTC(2018,0,2));
+    for (let i=0; i<1850; i++) {
+      const date = new Date(start); date.setUTCDate(start.getUTCDate()+i);
+      const day = date.getUTCDay(); if (day===0 || day===6) continue;
+      const drift = .00035 + .012*Math.sin(i/87) + .006*Math.sin(i/19);
+      const change = drift + (Math.sin(i*1.73)+Math.cos(i*.37))*.008;
+      const open = close * (1 + (Math.sin(i*2.19)*.006));
+      close = Math.max(80, close * (1+change));
+      const high = Math.max(open,close)*(1+.003+Math.abs(Math.sin(i*1.13))*.004);
+      const low = Math.min(open,close)*(1-.003-Math.abs(Math.cos(i*.91))*.004);
+      bars.push({date:date.toISOString().slice(0,10),open,high,low,close,volume:100000+Math.round(80000*Math.abs(Math.sin(i*.21)))});
+    }
+    clearNotice();
+    state.source = "Synthetic demo";
+    renderStock("DEMO", bars, {demo:true});
+  }
+
+  function parseCsvRows(text) {
+    // Handles ordinary exchange/download CSV files; quoted comma-containing descriptions are ignored.
+    const lines = text.replace(/^\uFEFF/,"").split(/\r?\n/).filter(line=>line.trim());
+    if (lines.length < 2) throw new Error("CSV file has no data rows.");
+    const headers = lines[0].split(",").map(v=>v.trim().replace(/^"|"$/g,"").toLowerCase());
+    const index = (names) => headers.findIndex(h=>names.includes(h));
+    const iDate=index(["date","datetime","timestamp"]), iHigh=index(["high"]), iLow=index(["low"]), iClose=index(["close","adj close","adjclose"]), iOpen=index(["open"]), iVolume=index(["volume"]);
+    if ([iDate,iHigh,iLow,iClose].some(i=>i<0)) throw new Error("CSV needs Date, High, Low and Close columns. Open and Volume are optional.");
+    const rows=[];
+    for (const line of lines.slice(1)) {
+      const cols=line.split(",").map(v=>v.trim().replace(/^"|"$/g,""));
+      const rawDate=cols[iDate];
+      const date = /^\d{4}-\d{2}-\d{2}/.test(rawDate) ? rawDate.slice(0,10) : new Date(rawDate).toISOString().slice(0,10);
+      const val=(idx)=>idx<0?null:Number(String(cols[idx]||"").replace(/,/g,""));
+      const high=val(iHigh), low=val(iLow), close=val(iClose), open=val(iOpen);
+      if (date && Number.isFinite(high) && Number.isFinite(low) && Number.isFinite(close)) rows.push({date,open:Number.isFinite(open)?open:close,high,low,close,volume:val(iVolume)});
+    }
+    rows.sort((a,b)=>a.date.localeCompare(b.date));
+    if (rows.length < 30) throw new Error(`Only ${rows.length} valid rows found; at least 30 are needed.`);
+    return rows;
+  }
+
+  // ---- Data access: one interface, two sources ----
+  // Supabase is primary. The repo snapshot is read with hyparquet: base file per symbol plus monthly delta files.
+  class SourceDown extends Error {}
+  async function getJSON(url, init = {}) {
+    let response;
+    try {
+      const signal = activeSource === "supabase" ? AbortSignal.timeout(8000) : undefined;
+      response = await fetch(url, { cache: "no-store", signal, ...init });
+    } catch {
+      throw new SourceDown(`Network error reaching ${new URL(url, location.href).host || "the server"}`);
+    }
+    if (response.status >= 500 || response.status === 401 || response.status === 403) {
+      throw new SourceDown(`HTTP ${response.status} from ${new URL(url, location.href).host || "the server"}`);
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error([payload.error, ...(payload.details || [])].filter(Boolean).join(" · ") || `HTTP ${response.status} at ${url}`);
+      error.status = response.status;
+      throw error;
+    }
+    return payload;
+  }
+  let repoCache = null;
+  async function repoLoad() {
+    if (repoCache) return repoCache;
+    if (CONFIG.repo.raw.includes("YOUR_")) throw new Error('Repo source is not set up yet. Use source "legacy" or fill in CONFIG.repo.raw.');
+    const base = CONFIG.repo.raw;
+    const manifest = await getJSON(`${base}/manifest.json`);
+    const { parquetReadObjects } = await import(CONFIG.repo.parser);
+    const readParquet = async (path) => {
+      const response = await fetch(`${base}/${path}`, { cache: "no-store" });
+      if (!response.ok) throw new Error(`Repo file ${path}: HTTP ${response.status}`);
+      return parquetReadObjects({ file: await response.arrayBuffer() });
+    };
+    const deltaRows = (await Promise.all((manifest.delta_files || []).map(readParquet))).flat();
+    repoCache = { manifest, deltaRows, readParquet };
+    return repoCache;
+  }
+  async function repoHistory(symbol) {
+    const { manifest, deltaRows, readParquet } = await repoLoad();
+    const entry = manifest.symbols?.[symbol];
+    if (!entry) throw new Error(`${symbol} is not in the repo snapshot.`);
+    const base = await readParquet(entry.base_file);
+    const cutoff = entry.base_through;
+    const later = deltaRows.filter((r) => r.symbol === symbol && r.date > cutoff);
+    const toBar = (r) => ({ date: String(r.date), open: Number(r.open), high: Number(r.high), low: Number(r.low), close: Number(r.close), volume: Number(r.volume) });
+    return { data: [...base, ...later].map(toBar), adjusted: true, source: "repo snapshot" };
+  }
+  async function repoStatus() {
+    const { manifest } = await repoLoad();
+    return { is_current: !!manifest.is_current, last_bar_date: manifest.last_bar_date, job: { state: "idle" } };
+  }
+  const dataApi = {
+    symbols: (src) => src === "repo" ? getJSON(`${CONFIG.repo.raw}/symbols.json`)
+      : src === "legacy" ? getJSON(`${CONFIG.legacy.api}/symbols`)
+      : getJSON(`${CONFIG.supabase.api}/symbols`),
+    status: (src) => src === "repo" ? repoStatus()
+      : src === "legacy" ? getJSON(`${CONFIG.legacy.api}/status`).catch(() => ({ is_current: true, unmanaged: true, job: { state: "idle" } }))
+      : getJSON(`${CONFIG.supabase.api}/status`),
+    history: (src, symbol, force = false) => src === "repo" ? repoHistory(symbol)
+      : src === "legacy" ? getJSON(`${CONFIG.legacy.api}/history/${encodeURIComponent(symbol)}${force ? "?refresh=1" : ""}`)
+      : getJSON(`${CONFIG.supabase.api}/history/${encodeURIComponent(symbol)}`),
+    update: (src) => src === "repo" || src === "legacy" ? Promise.resolve(null) : getJSON(`${CONFIG.supabase.api}/update`, { method: "POST" }),
+  };
+  async function dataCall(name, ...args) {
+    if (activeSource === "supabase" && CONFIG.supabase.api.includes("YOUR_")) {
+      throw new Error('Supabase is not set up yet. Use source "legacy" or fill in CONFIG.supabase.api.');
+    }
+    try {
+      return await dataApi[name](activeSource, ...args);
+    } catch (error) {
+      // A 404 on the function's own routes means it isn't deployed, so treat it as unavailable.
+      // A 404 on history means the symbol isn't in the dataset, so no fallback.
+      const unavailable = error instanceof SourceDown || (error.status === 404 && name !== "history");
+      if (!unavailable || activeSource !== "supabase" || !CONFIG.fallbackToRepo) throw error;
+      activeSource = "repo";
+      syncSourceUi();
+      showNotice("Supabase is unavailable, so this page is reading the repo snapshot. Data may be a few sessions old.", "warning");
+      return dataApi[name]("repo", ...args);
+    }
+  }
+  function syncSourceUi() {
+    $("refreshData").textContent = activeSource === "repo" ? "↻ Reload snapshot" : activeSource === "legacy" ? "↻ Refresh data" : "↻ Update dataset";
+  }
+
+  // Dataset freshness and the single update job. The lock lives in Supabase; repo mode only reloads.
+  let freshness = null;
+  let pollTimer = null;
+  async function getStatus() {
+    freshness = await dataCall("status");
+    return freshness;
+  }
+  async function startUpdate() {
+    if (activeSource === "legacy") { await getStatus().catch(() => {}); return loadStock(state.selected, true); }
+    if (activeSource === "supabase") {
+      await dataCall("update"); // may switch to the repo mid-call
+      if (activeSource === "supabase") return watchJob();
+    }
+    repoCache = null; // repo mode: reload the snapshot that the scheduled workflow committed
+    await getStatus();
+    if (state.selected && !state.isDemo && !state.isCsv) loadStock(state.selected);
+  }
+  function watchJob() {
+    clearTimeout(pollTimer);
+    const tick = async () => {
+      try {
+        const status = await getStatus();
+        const job = status.job || {};
+        if (job.state === "running") {
+          setBusy(true, `Updating ${job.done ?? 0} of ${job.total ?? "?"} stocks`);
+          pollTimer = setTimeout(tick, 4000);
+          return;
+        }
+        if (job.state === "failed") showNotice(`Update failed: ${job.error || "unknown error"}. Stored data is still shown.`, "error");
+        setBusy(false, status.is_current ? "Dataset current" : `Dataset ends ${status.last_bar_date ?? "unknown"}`);
+        if (state.selected && !state.isDemo && !state.isCsv) loadStock(state.selected);
+      } catch (error) {
+        setBusy(false, "Status unavailable");
+        showNotice(error.message, "error");
+      }
+    };
+    tick();
+  }
+  async function checkFreshness() {
+    try {
+      const status = await getStatus();
+      if (status.unmanaged) return setBusy(false, "Live history source");
+      if (status.job?.state === "running") return watchJob();
+      if (status.is_current) return setBusy(false, "Dataset current");
+      if (activeSource === "legacy") return setBusy(false, `Dataset ends ${status.last_bar_date ?? "unknown"}`);
+      await startUpdate(); // stored data stays on screen while this runs
+    } catch (error) {
+      showNotice(`${error.message}. Showing stored data without a freshness check.`, "error");
+    }
+  }
+
+  $("symbolSearch").addEventListener("input", renderSymbols);
+  $("addSymbol").addEventListener("click",()=>addSymbol($("manualSymbol").value));
+  $("manualSymbol").addEventListener("keydown",(e)=>{if(e.key==="Enter") addSymbol(e.target.value);});
+  $("refreshSymbols").addEventListener("click",()=>{clearNotice();loadSymbols();});
+  $("chooseFirst").addEventListener("click",()=>state.symbols.length?loadStock(state.symbols[0]):showNotice("No symbols are available. Add one manually.","error"));
+  $("loadDemo").addEventListener("click",generateDemo);
+  $("refreshData").addEventListener("click",()=>state.selected&&!state.isDemo&&!state.isCsv&&startUpdate().catch((e)=>showNotice(e.message,"error")));
+  $("symbolsCsv").addEventListener("change",async(e)=>{
+    const file=e.target.files?.[0]; if(!file)return;
+    try {
+      const text=await file.text(); const lines=text.replace(/^\uFEFF/,"").split(/\r?\n/).filter(Boolean);
+      const header=lines[0].split(",").map(v=>v.trim().replace(/^"|"$/g,"").toLowerCase());
+      const col=header.indexOf("symbol"); if(col<0) throw new Error("The constituent CSV must contain a Symbol column.");
+      const imported=lines.slice(1).map(line=>cleanSymbol(line.split(",")[col]?.replace(/^"|"$/g,""))).filter(s=>/^[A-Z0-9&._-]{1,30}$/.test(s));
+      if(!imported.length) throw new Error("No valid symbols were found.");
+      state.symbols=[...new Set(imported)].sort((a,b)=>a.localeCompare(b)); state.official=true;
+      $("listLabel").textContent="Imported symbol list"; $("sourceNote").textContent=`Loaded ${state.symbols.length} symbols from ${file.name}.`;
+      renderSymbols(); showNotice(`Imported ${state.symbols.length} symbols from ${file.name}.` ,"info");
+    } catch(error){showNotice(error.message,"error");}
+    e.target.value="";
+  });
+  $("ohlcCsv").addEventListener("change",async(e)=>{
+    const file=e.target.files?.[0]; if(!file)return;
+    try {
+      const rows=parseCsvRows(await file.text());
+      const inferred=cleanSymbol(file.name.replace(/\.csv$/i,"").replace(/[^a-z0-9&._-]/gi,""))||"CSV";
+      state.source=`CSV import: ${file.name}`;
+      renderStock(inferred,rows,{csv:true});
+      $("dataStatus").textContent="CSV data loaded";
+      $("refreshData").disabled=true;
+      showNotice(`Loaded ${rows.length} daily bars from ${file.name}. Indicator values are calculated locally. CSV values are used as supplied; verify whether they are adjusted or unadjusted.`);
+    } catch(error){showNotice(error.message,"error");}
+    e.target.value="";
+  });
+
+  loadSymbols();
+  syncSourceUi();
+  checkFreshness();
+})();
+</script>
+</body>
+</html>

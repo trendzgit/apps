@@ -1,0 +1,77 @@
+{
+  "key_id": "0041234567890abc0000000001",
+  "secret": "K004ExampleSecretKeyValue+/abcDEF123",
+  "now": "2026-12-10T16:45:07+00:00",
+  "vectors": [
+    {
+      "host": "s3.us-west-004.backblazeb2.com",
+      "region": "us-west-004",
+      "bucket": "my-nse-data",
+      "key": "serve/v1/ohlc/TCS.json",
+      "path": "/my-nse-data/serve/v1/ohlc/TCS.json",
+      "authorization": "AWS4-HMAC-SHA256 Credential=0041234567890abc0000000001/20261210/us-west-004/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=b2b7cd5158101f2e5d0619998b6768d83ac5546887186484676fe81c31542a83",
+      "x-amz-date": "20261210T164507Z",
+      "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "host": "s3.us-west-004.backblazeb2.com",
+      "region": "us-west-004",
+      "bucket": "my-nse-data",
+      "key": "serve/v1/ohlc/M&M.json",
+      "path": "/my-nse-data/serve/v1/ohlc/M%26M.json",
+      "authorization": "AWS4-HMAC-SHA256 Credential=0041234567890abc0000000001/20261210/us-west-004/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0cdb877859d09d045f6e8620125dcd64898eae6f5a83dc23b94724be418e693a",
+      "x-amz-date": "20261210T164507Z",
+      "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "host": "s3.us-west-004.backblazeb2.com",
+      "region": "us-west-004",
+      "bucket": "my-nse-data",
+      "key": "serve/v1/ohlc/BAJAJ-AUTO.json",
+      "path": "/my-nse-data/serve/v1/ohlc/BAJAJ-AUTO.json",
+      "authorization": "AWS4-HMAC-SHA256 Credential=0041234567890abc0000000001/20261210/us-west-004/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=73db99526fc16056a7b4525368fe540d2f6fd5c80a4e0962cfb6608d14516650",
+      "x-amz-date": "20261210T164507Z",
+      "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "host": "s3.us-west-004.backblazeb2.com",
+      "region": "us-west-004",
+      "bucket": "my-nse-data",
+      "key": "serve/v1/ohlc/M&MFIN.json",
+      "path": "/my-nse-data/serve/v1/ohlc/M%26MFIN.json",
+      "authorization": "AWS4-HMAC-SHA256 Credential=0041234567890abc0000000001/20261210/us-west-004/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=62ff493e41a98a392fb855fb59a0a09182ac6d0735876032fc080e33d5ac2f45",
+      "x-amz-date": "20261210T164507Z",
+      "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "host": "s3.eu-central-003.backblazeb2.com",
+      "region": "eu-central-003",
+      "bucket": "nse-bucket-2",
+      "key": "serve/v1/meta.json",
+      "path": "/nse-bucket-2/serve/v1/meta.json",
+      "authorization": "AWS4-HMAC-SHA256 Credential=0041234567890abc0000000001/20261210/eu-central-003/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=4ca25e614d1835f1362309c79a75a6cbe8888165fe345cc0f50615cb7ac7e2ba",
+      "x-amz-date": "20261210T164507Z",
+      "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "host": "s3.us-east-005.backblazeb2.com",
+      "region": "us-east-005",
+      "bucket": "b",
+      "key": "serve/v1/ohlc/GMRP&UI.json",
+      "path": "/b/serve/v1/ohlc/GMRP%26UI.json",
+      "authorization": "AWS4-HMAC-SHA256 Credential=0041234567890abc0000000001/20261210/us-east-005/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=ba92b6e3f6b74b684aa8892764833dcc58238b9784efa52a5e8dfee1420663e4",
+      "x-amz-date": "20261210T164507Z",
+      "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "host": "127.0.0.1:9000",
+      "region": "us-west-004",
+      "bucket": "my-nse-data",
+      "key": "serve/v1/ohlc/S&SPOWER.json",
+      "path": "/my-nse-data/serve/v1/ohlc/S%26SPOWER.json",
+      "authorization": "AWS4-HMAC-SHA256 Credential=0041234567890abc0000000001/20261210/us-west-004/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=e90a9bcde132e8c162ebcc7cef87357462bf14da973cfaef4c0dd1098d4ca1f2",
+      "x-amz-date": "20261210T164507Z",
+      "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}

@@ -1,0 +1,368 @@
+{
+  "actions/bse_2024.parquet": {
+    "etag": "\"1120c3d3936dc7813c17b96dc260d118\"",
+    "rows": 2597,
+    "sha256": "3a888bd927ade6a89c38ec75af6371094c4d9bb792ec045102a9a140203cdd08",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/bse_2025.parquet": {
+    "etag": "\"26b0849bc632e1a73503f676c9dc532d\"",
+    "rows": 2524,
+    "sha256": "4e6b75bf3ec045eb00042047ec5059026b80cad19c9998744c61f63a7e5a1902",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/bse_2026.parquet": {
+    "etag": "\"636741f306484be53065393ab22bd6c2\"",
+    "rows": 2518,
+    "sha256": "5db1b3ae6b7b2da4792d438c227a11cb56f3d1300076c52886f758ffc9aab3ca",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2010.parquet": {
+    "etag": "\"f5efa9ed638c48ebc64f2b445598f4a5\"",
+    "rows": 1790,
+    "sha256": "6ad0f7f74b2cfc247c3f442de669ba18d0b764957f4620a38ea277bf96d4f373",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2011.parquet": {
+    "etag": "\"141af35ad8a44b9e4e5e551d1fc71669\"",
+    "rows": 1812,
+    "sha256": "8cccb84b29ae8a8bb515d150a1aadbbe06856f97aa00333e58bd71fc4fb4ac8f",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2012.parquet": {
+    "etag": "\"022d2bae0299517dcd77adf29556e095\"",
+    "rows": 1821,
+    "sha256": "c7d6dabf954f6db055a76f6c87ebb51b720df382910d20419b585c629f13b9fd",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2013.parquet": {
+    "etag": "\"067a021fd28fb6578f9b296eb1cd7239\"",
+    "rows": 1901,
+    "sha256": "155d788aa7ccea85046cb2fe2ec4a24d1f847647d75e9a35c10bc68f78c86a54",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2014.parquet": {
+    "etag": "\"6c9cf9c5bb4191491ed234b68214be66\"",
+    "rows": 1936,
+    "sha256": "44409317687110e828868c67665e277d16930fb1b1ee76653274e9dc4397e38a",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2015.parquet": {
+    "etag": "\"66adb82d1ba6a82f5e0936fbac994c3e\"",
+    "rows": 1915,
+    "sha256": "495d8b7ae939595adbadfd8daf5aea58a02e7c82f6514372f18448d4240614e4",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2016.parquet": {
+    "etag": "\"c4f0c3cf480f968293fceb3d3a965d2a\"",
+    "rows": 2110,
+    "sha256": "4c0e5474563492c4c16c691695610abe60c4cbaee2eb866584644d31aa5a5f21",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2017.parquet": {
+    "etag": "\"fd906625ee69cf9509993969d410a9e4\"",
+    "rows": 2030,
+    "sha256": "9c65bbe22036656b0c00e302b2a55bf617a239ec204d215456f2e328e0b7c5c8",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2018.parquet": {
+    "etag": "\"1b0421b718991c3f9fccfbf035f60ac7\"",
+    "rows": 2011,
+    "sha256": "56afd5ccfaf95df456705f68aea97ec803618b811ae58440a9acbf759e281888",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2019.parquet": {
+    "etag": "\"a2121bf8b379a46ad12dff2c871694ae\"",
+    "rows": 2001,
+    "sha256": "f1d0e3b5311c8393902a6e11f25fd8659d51214938e6574492cebc28d8a0c60e",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2020.parquet": {
+    "etag": "\"6450e20d1f711ad5fcf6c7503dd7172b\"",
+    "rows": 2051,
+    "sha256": "ba54cd67422a4b3e1f25a2add83186bed4f4248fc12e72310395c96a43e713f0",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2021.parquet": {
+    "etag": "\"351cdae192d8c4aa50709eef9edfb504\"",
+    "rows": 2179,
+    "sha256": "c53624d35fe8eed6e74b362b056c2c97978e2de7eb5771ef69f172bdfe559c04",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2022.parquet": {
+    "etag": "\"e9961169f6e4c874f0e5c918d53713b8\"",
+    "rows": 2346,
+    "sha256": "0c910dc143084ccad7624989292a28965fb3d6933110ffefd63546b1fafe66a3",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2023.parquet": {
+    "etag": "\"34caef5296362cb67f30cd4a199638f0\"",
+    "rows": 2460,
+    "sha256": "b79776ed61d48533bee0548e15b4199e38b34970b18ccacda21716c46c0b9ded",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2024.parquet": {
+    "etag": "\"722360c52625be34a7a5725101d7679c\"",
+    "rows": 2641,
+    "sha256": "90e82779f205ce6f7c3b460f01b024e9e7471db3675e5b7e20829e3d9381c81e",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2025.parquet": {
+    "etag": "\"20059324c4b46f08565dd3610dcd9e0a\"",
+    "rows": 1851,
+    "sha256": "74c0291c1ce08c61fe385ea71d9b321d6deba0a75bf4c1824f6c88a8030ec922",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "actions/nse_2026.parquet": {
+    "etag": "\"4ba9c399e427c51721c0b74e0d10d706\"",
+    "rows": 2053,
+    "sha256": "762a8528125ec0e9057dd3c3cc21c968c6e67e4a6131c243af9271c371b333d6",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "bse/year=2024/bse_2024.parquet": {
+    "etag": "\"c7c8854465a0c6fdeb4dca261c4614e3\"",
+    "rows": 264262,
+    "sha256": "249ab6d7c1d121b5c5266e7ca84692ef3c06a71437844bb36002913de6b0539a",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "bse/year=2025/bse_2025.parquet": {
+    "etag": "\"ac7db5b44f389926c0de5e7f84d88a7f\"",
+    "rows": 566443,
+    "sha256": "a86430b202fcc07a25f69cbcddf405c068a3ad3948334e8568937efac4f2b222",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "bse/year=2026/bse_2026.parquet": {
+    "etag": "\"5cb73e16e9a3959334e0a6f70e9e3f60\"",
+    "rows": 581421,
+    "sha256": "a9643b29d07094a8098556d078ee16fe67bd99c25cf7244b1432709253a1ab5a",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2010/nse_2010.parquet": {
+    "etag": "\"143554ff382f185b7530edba9f6b9378\"",
+    "rows": 347026,
+    "sha256": "3508faa6dc007783c61324bdfdab40aa7a224cd895662544d1aa139d0e2e7017",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2011/nse_2011.parquet": {
+    "etag": "\"b760b7ab62e2acbf1afd10324fbe6771\"",
+    "rows": 363063,
+    "sha256": "f4279a920f36261a47ea4e77dad309c58b0ec013111f2efe616a938ca31542bb",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2012/nse_2012.parquet": {
+    "etag": "\"b783f25f33f781d82c0d00fd044a0579\"",
+    "rows": 379065,
+    "sha256": "d6d9f4509b6b769dfa940eacf05855e0d052eaf6059808420155e0ea884bf462",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2013/nse_2013.parquet": {
+    "etag": "\"768a480cb18b1eb816485545a66e31f3\"",
+    "rows": 352115,
+    "sha256": "079d3561d00b6c42be5e30b8c9cc042b00e0f9d6b988c6a0827493b482450e18",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2014/nse_2014.parquet": {
+    "etag": "\"9b3b6e85ea6d68e606717044e6aab0f3\"",
+    "rows": 366370,
+    "sha256": "8a21443e0fbb0f9f7c0aad634010204b17a32f9ff8400960ab97d74a5c8ad864",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2015/nse_2015.parquet": {
+    "etag": "\"983bd5a45543e01239357b26a0640073\"",
+    "rows": 369708,
+    "sha256": "b81c5fbd29f25d20524625c61b36e1441f925d9cbe7be90dba7525a56dc70680",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2016/nse_2016.parquet": {
+    "etag": "\"2f50bdea4da4423bc98b4dc4e2b4528b\"",
+    "rows": 383076,
+    "sha256": "f0fc6c71a734b886498c16772e9f176c1db02e942bb5d84ba89f525de6f5615c",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2017/nse_2017.parquet": {
+    "etag": "\"531cbaf8b7cce78a6dd3ce09f990f8f5\"",
+    "rows": 396376,
+    "sha256": "6c3f93c745342d8e4976db286aac2150244dd1b4faebf8010824ba69a7a8c39d",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2018/nse_2018.parquet": {
+    "etag": "\"767ca595c106a6ca99fc0f666c43351d\"",
+    "rows": 406387,
+    "sha256": "108c917224ec19ccde083bc19a4bd97d0e4fa3b4d62c878c00c6f223a2980d68",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2019/nse_2019.parquet": {
+    "etag": "\"7f56e5f7a6fa985234ef17298b35b401\"",
+    "rows": 408521,
+    "sha256": "3f5904e355cb1f5053ee959ab963f9fa61545936c489caf2c934cf0eed135729",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2020/nse_2020.parquet": {
+    "etag": "\"9c29841bf92b0feaa333631421181167\"",
+    "rows": 428336,
+    "sha256": "7973fa7791d2a1fa96e750e9988a9e1452756f98df3b7b6e091bfadfc900144b",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2021/nse_2021.parquet": {
+    "etag": "\"3a9297cb0e40a6b9d189e6f1faa34b1a\"",
+    "rows": 445386,
+    "sha256": "1313a021ca15885d99a59f4e82d6158b746f7836526b1c4f3b5e4a5c8fb1ddb1",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2022/nse_2022.parquet": {
+    "etag": "\"041d749a7899549b3f98e780914ea0b9\"",
+    "rows": 481855,
+    "sha256": "af6fbdd8fb0bcb0f9e1bb86b97d25a7f7705400e279cab2c4a9a7ff71ee2dafc",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2023/nse_2023.parquet": {
+    "etag": "\"1dff6676fe08fcdaeab32f1b7161111c\"",
+    "rows": 505879,
+    "sha256": "2bf72b7d4073599fc931f10cabbe25d8141f876ffee45b661ae49da54fcec244",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2024/nse_2024.parquet": {
+    "etag": "\"25d48326c919af9cbc6a3fe5e37103e8\"",
+    "rows": 547291,
+    "sha256": "639bc37d5a1b230190bfcc04a06fccf53d5e0c4baeb32014eff7723f3a699f38",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2025/nse_2025.parquet": {
+    "etag": "\"b45fc224d2f9ecb0d64d1c01450b6366\"",
+    "rows": 594690,
+    "sha256": "b9f80302f3ee2cdc726ed85f32a871a8a35199fd7034dd8bf95914fe578741fe",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "nse/year=2026/nse_2026.parquet": {
+    "etag": "\"c8ae827c5c59a5a89c25f0280e023a05\"",
+    "rows": 629795,
+    "sha256": "91dac39a1d245422f31def823a768021934e940320a2a8360f95099fc9e3fe5e",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/bse_2024.parquet": {
+    "etag": "\"e64ada7df1f0b53520cd9f103cbca034\"",
+    "rows": 264262,
+    "sha256": "62e6171bc1dc3eaf21cd50b136509870fe7c8c89d4910d21f2a9c4b6a8770fd5",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/bse_2025.parquet": {
+    "etag": "\"13f3ab7a30e06d8068d3b84bd296c084\"",
+    "rows": 566443,
+    "sha256": "ea3b960baa3f0f65349d2faba18973a02be726beb6654be5bb5c99c3b75d4f84",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/bse_2026.parquet": {
+    "etag": "\"06116376f669748db57b6af05b7f90cb\"",
+    "rows": 581421,
+    "sha256": "70a1fc7132fb5ac96a0ec7530625b788e9110f5fdfaef7fda31775b276e18a8e",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2010.parquet": {
+    "etag": "\"9e16a1d8eb3b0d82a635e88b0b5ac079\"",
+    "rows": 347026,
+    "sha256": "d44f3d0e074275004646cd1e174bd7ec49e744ab4f1c927a975aa896cdd2daac",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2011.parquet": {
+    "etag": "\"73df36059c05f4986b4347246c769011\"",
+    "rows": 363063,
+    "sha256": "744abbe3fbc72cec5c27fa2c571e03f6ad94e2bb005df1deea7b84950d9f3906",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2012.parquet": {
+    "etag": "\"47aab6cf259a994858655ff08957ef16\"",
+    "rows": 379065,
+    "sha256": "a69f72a4092199a9320b71c6a17c4f8d1f1b9cdd9367eefa2599bd19fe905482",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2013.parquet": {
+    "etag": "\"c7262ff77d184588b7cf13b3cd8bae0e\"",
+    "rows": 352115,
+    "sha256": "ab9254df34c09e1b5b521500b5c50f7b874a57e290db1e380039cdeee57503d6",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2014.parquet": {
+    "etag": "\"a97bcc19994e8093b4d12932eceb3f88\"",
+    "rows": 366370,
+    "sha256": "961db999d59864e77746579cab8d23548d31f5d8812ac1f6140019f4c2acb78d",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2015.parquet": {
+    "etag": "\"31c28eb2d0fd6eb51e18fac4a86c8dba\"",
+    "rows": 369708,
+    "sha256": "455ca93dcbbe961a83a67913b867fd142351edba6c2bcd22deab1160afc3cd1d",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2016.parquet": {
+    "etag": "\"24cde7ac44ae65ff6aeb9dfd8ff6f245\"",
+    "rows": 383076,
+    "sha256": "396e93415c3936eb162343eeeae4055beabe04ab27fe165bd634082dfefe9770",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2017.parquet": {
+    "etag": "\"a0fe6a24401ff8325e0494ae23e950af\"",
+    "rows": 396376,
+    "sha256": "2264ba0813bebac2f147942c56117d82ac0adbdb7b8c27a0c29787544e46d395",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2018.parquet": {
+    "etag": "\"ca33359000d18e4a915a3fde274948ac\"",
+    "rows": 406387,
+    "sha256": "f0d017528d3d5e55be996558773d3a676d05825a15c28d1d9a67381912442942",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2019.parquet": {
+    "etag": "\"a79a6304d14342f784912190d3e4d660\"",
+    "rows": 408521,
+    "sha256": "497e845c46b6ca570365a5962f035f14fe817d29720539cbcb896227209aeb61",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2020.parquet": {
+    "etag": "\"6068b01d153b4f636673430233d355f5\"",
+    "rows": 428336,
+    "sha256": "f6366da3beda2751745c0018a6808fa2e86061dd9b7f676e398794d95cdcfd89",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2021.parquet": {
+    "etag": "\"a9f48cdef643c9caa3634ee1de8827ee\"",
+    "rows": 445386,
+    "sha256": "7d2563f2d9e2ad6c92909c557adc61b5bd963e3d9eaead6ad20f77b23fb849d4",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2022.parquet": {
+    "etag": "\"65bd96cf39ccd3665402aecadf2dcf64\"",
+    "rows": 481855,
+    "sha256": "bc4ff8b5927d0ea6f279636ea5dacafd1350fa7374bd2a27112611c8516ed41d",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2023.parquet": {
+    "etag": "\"0aacec2a80e4abe00dfd434152401143\"",
+    "rows": 505879,
+    "sha256": "5ddb525e5e11f941c601e4c3e4d88885b7f294ba58c2d9d73fc06450baaa2b1b",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2024.parquet": {
+    "etag": "\"33f153d25ad7ece203ac64f255d8daa8\"",
+    "rows": 547291,
+    "sha256": "265554421a5d8c8a847fd4095635ced90adf0008b16553e91507b60e65296ccd",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2025.parquet": {
+    "etag": "\"d1cecc0d8c43aecd307440bed2658db8\"",
+    "rows": 594690,
+    "sha256": "8dcab7bb10ec9f211438dc01a0460014f5315617dc12c8e8b4d3b46b50de7443",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "prices_adjusted/nse_2026.parquet": {
+    "etag": "\"7f721dccc8c7ac222cf3464dc9e01e1d\"",
+    "rows": 629795,
+    "sha256": "cd4b7e35a9ee970bb6e3c86059f5b30b860c601499df22445e8e67fb805923a4",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  },
+  "symbol_history/nse.parquet": {
+    "etag": "\"4419138627754f1d8ae5f2ec50eb1043\"",
+    "rows": 4983,
+    "sha256": "f2fc74ef4dcf96f16b8f3f1d67fb4069a2ac620dab2841374f69f88033e00042",
+    "synced_at": "2026-12-09T16:32:48+00:00"
+  }
+}

@@ -1,0 +1,63 @@
+name: Daily NSE data sync
+
+# tejhq publishes each session between about 19:00 and 22:00 IST (its own retry runs at 21:30 IST).
+# GitHub cron is UTC and can start a few minutes late, so the minutes are deliberately not :00.
+# Re-running is cheap: unchanged files are skipped by ETag/SHA-256 and an unchanged dataset is a no-op.
+on:
+  schedule:
+    - cron: "17 15 * * 1-5"   # 20:47 IST  early attempt
+    - cron: "43 16 * * 1-5"   # 22:13 IST  main run, after tejhq's 21:30 IST retry
+    - cron: "23 2 * * 2-6"    # 07:53 IST  catch-up for anything late or failed the evening before
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: "Rebuild every serving file even if the inputs look unchanged"
+        type: boolean
+        default: false
+      from_year:
+        description: "First year to mirror"
+        default: "2010"
+
+# Never run two syncs at once (they write the same manifest); queue instead of cancelling.
+concurrency:
+  group: nse-b2-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r pipeline/requirements.txt
+
+      - name: Mirror tejhq to B2 (raw Parquet)
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          FROM_YEAR: ${{ inputs.from_year || '2010' }}
+        run: python pipeline/sync_tejhq_sha_dedup.py --from-year "$FROM_YEAR"
+
+      # Runs only if the mirror finished without failures, so the serving files are never built
+      # from a half-updated set of adjusted-price files.
+      - name: Build serving layer (what the Cloudflare app reads)
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          FORCE: ${{ inputs.force_rebuild && '--force' || '' }}
+        run: python pipeline/build_serving.py $FORCE
