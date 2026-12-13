@@ -33,6 +33,8 @@ export class Input {
     // One capture-phase handler owns keyboard input. This avoids shortcut listeners
     // being lost when the canvas or HUD has focus, and handles the physical KeyE key.
     this._keyDown = (e) => {
+      const target = e.target;
+      if (target?.matches?.('input, textarea, select, [contenteditable="true"]')) return;
       const key = e.key || '';
       const code = e.code || '';
       const direction = KEYS[code] || KEYS[key] || KEYS[key.toLowerCase()];

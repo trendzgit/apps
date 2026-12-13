@@ -1,7 +1,7 @@
 import { Group, Color } from 'three';
 import { makeRng, clamp } from '../util/math.js';
 import { GridNetwork, RED, YELLOW } from './gridNetwork.js';
-import { CAR_TYPES, CAR_PAINT, TrafficCarRenderer } from './trafficCars.js';
+import { CAR_TYPES, CAR_PAINT, TrafficCarRenderer } from './trafficCars.js?v=vehicle-fleet-20261212';
 import { SignalsView } from './signalsView.js';
 
 // Intelligent Driver Model (car following) tuning

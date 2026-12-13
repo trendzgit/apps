@@ -1,5 +1,5 @@
 import { Mesh, CylinderGeometry, MeshBasicMaterial } from 'three';
-import { mapProgress, persist } from './save.js';
+import { mapProgress, persist } from './save.js?v=profile-save-20261212';
 
 /** Default economy. Each map can override any key via `map.economy`. */
 export const DEFAULT_ECONOMY = {
@@ -23,6 +23,7 @@ export class JobSystem {
     this.save = save;
     this.map = null;
     this.job = null;
+    this.saveElapsed = 0;
     this.beacon = new Mesh(
       new CylinderGeometry(3, 3, 120, 16, 1, true),
       new MeshBasicMaterial({ color: 0xffc233, transparent: true, opacity: 0.28, depthWrite: false, fog: false }),
@@ -31,10 +32,39 @@ export class JobSystem {
     scene.add(this.beacon);
   }
 
-  setMap(map) {
+  setMap(map, restore = false) {
     this.map = map;
     this.eco = { ...DEFAULT_ECONOMY, ...map.economy };
-    this.cancel(true);
+    this.job = null;
+    this.beacon.visible = false;
+    this.hud.hideJob();
+    const saved = this.save.activeJob;
+    if (restore && saved?.mapId === map.id) {
+      const a = map.locations.find((place) => place.name === saved.aName);
+      const b = map.locations.find((place) => place.name === saved.bName);
+      if (a && b && a !== b) {
+        this.job = { a, b, picked: saved.picked ? 1 : 0, t: saved.t };
+        this.saveElapsed = 0;
+        this.hud.toast(saved.picked ? 'Delivery resumed · continue to ' + b.name : 'Delivery resumed · pick up at ' + a.name);
+        return;
+      }
+    }
+    if (saved) {
+      this.save.activeJob = null;
+      persist(this.save);
+    }
+  }
+
+  saveActiveJob() {
+    if (!this.job || !this.map) return;
+    this.save.activeJob = {
+      mapId: this.map.id,
+      aName: this.job.a.name,
+      bName: this.job.b.name,
+      picked: Boolean(this.job.picked),
+      t: Math.max(0, this.job.t || 0),
+    };
+    persist(this.save);
   }
 
   get level() { return mapProgress(this.save, this.map.id).level; }
@@ -52,14 +82,18 @@ export class JobSystem {
     } while ((a === b || Math.hypot(a.x - b.x, a.z - b.z) < minDist) && tries < 60);
     if (a === b) b = locs[(locs.indexOf(a) + 1) % locs.length];
     this.job = { a, b, picked: 0, t: 0 };
+    this.saveElapsed = 0;
+    this.saveActiveJob();
     this.hud.toast('Level ' + this.level + ': pick up parcels at ' + a.name);
   }
 
   cancel(silent = false) {
-    if (!this.job) return;
+    if (!this.job && !this.save.activeJob) return;
     this.job = null;
+    this.save.activeJob = null;
     this.beacon.visible = false;
     this.hud.hideJob();
+    persist(this.save);
     if (!silent) this.hud.toast('Job cancelled');
   }
 
@@ -77,6 +111,8 @@ export class JobSystem {
     this.beacon.visible = true;
     this.beacon.position.set(target.x, heightAt(target.x, target.z) + 60, target.z);
     if (job.picked) job.t -= dt;
+    this.saveElapsed += dt;
+    if (this.saveElapsed >= 10) { this.saveElapsed = 0; this.saveActiveJob(); }
     this.hud.showJob(
       (job.picked ? 'Deliver to ' : 'Pick up at ') + target.name + ' ' + Math.round(dist) + ' m' +
         (job.picked ? '  ' + Math.max(0, Math.ceil(job.t)) + 's' : ''),
@@ -87,6 +123,7 @@ export class JobSystem {
       else {
         job.picked = 1;
         job.t = Math.hypot(job.a.x - job.b.x, job.a.z - job.b.z) / (this.eco.speedBase + this.level * this.eco.speedPerLevel) + this.eco.timeSlack;
+        this.saveActiveJob();
         this.hud.toast('Loaded. Deliver to ' + job.b.name);
       }
     }
@@ -104,6 +141,7 @@ export class JobSystem {
     this.save.cash += total;
     prog.earned += total;
     this.job = null;
+    this.save.activeJob = null;
     this.beacon.visible = false;
     this.hud.hideJob();
     const finished = prog.level;

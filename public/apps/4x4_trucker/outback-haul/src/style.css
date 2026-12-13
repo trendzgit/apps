@@ -139,3 +139,35 @@ body.on-foot #footHelp{display:block}
   #perfHud { width: min(250px, calc(100vw - 20px)); padding: 8px 10px; }
   #perfHud .perf-route { font-size: 10px; }
 }
+
+/* ---- driver profile + persistent local save --------------------------------------------- */
+#profile-open{font-size:19px}
+.profile-overlay{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;padding:18px;
+  background:rgba(4,10,15,.76);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);touch-action:pan-y}
+.profile-overlay.open{display:flex}
+.profile-card{width:min(440px,calc(100vw - 28px));max-height:min(88vh,720px);overflow:auto;padding:20px;
+  color:#f7f1e7;background:linear-gradient(155deg,rgba(35,48,52,.98),rgba(17,24,28,.98));
+  border:1px solid rgba(230,166,67,.48);border-radius:20px;box-shadow:0 24px 80px rgba(0,0,0,.48);text-align:left}
+.profile-header{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.profile-brand-mark{display:grid;place-items:center;flex:0 0 48px;height:48px;border:2px solid #e5a13a;border-radius:13px;
+  color:#e5a13a;background:#10181b;font-size:19px;font-weight:950;letter-spacing:-.08em}
+.profile-header h2{margin:0;color:#fff;font-size:21px;line-height:1.1}
+.profile-header p{margin:4px 0 0;color:#aeb9ba;font-size:12px;font-weight:600}
+.profile-close{margin-left:auto;flex:0 0 38px;width:38px;height:38px;border:1px solid rgba(255,255,255,.16);border-radius:12px;
+  background:rgba(255,255,255,.08);font-size:24px;line-height:1}
+.profile-field{display:grid;gap:7px;margin:14px 0;color:#e5b86d;font-size:12px;font-weight:850;letter-spacing:.04em;text-transform:uppercase}
+.profile-field input{box-sizing:border-box;width:100%;height:46px;padding:0 13px;border:1px solid rgba(255,255,255,.17);border-radius:11px;
+  outline:none;color:#fff;background:rgba(2,9,12,.48);font:600 15px system-ui,sans-serif;touch-action:manipulation;user-select:text;-webkit-user-select:text}
+.profile-field input:focus{border-color:#e5a13a;box-shadow:0 0 0 3px rgba(229,161,58,.16)}
+.profile-actions,.profile-backups{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:13px}
+.profile-card button,.profile-import{display:flex;align-items:center;justify-content:center;min-height:42px;padding:9px 12px;border:1px solid rgba(255,255,255,.16);border-radius:11px;
+  color:#f8f2e9;background:rgba(255,255,255,.08);font:800 13px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+.profile-card button:active,.profile-import:active{transform:translateY(1px)}
+.profile-card button.profile-primary{border-color:#f2bf68;color:#25190b;background:linear-gradient(135deg,#f0c36f,#db9230)}
+.profile-card button#profile-export,.profile-import{border-color:rgba(229,161,58,.4);background:rgba(229,161,58,.1)}
+#profile-status{min-height:20px;margin:15px 0 6px;color:#f0c16f;font-size:13px;font-weight:800}
+.profile-note{margin:0;color:#aeb9ba;font-size:11px;line-height:1.5;font-weight:500}
+@media(max-width:520px){.profile-card{padding:16px}.profile-actions,.profile-backups{grid-template-columns:1fr 1fr}.profile-card button,.profile-import{font-size:12px}}
+.profile-card button{width:100%;height:auto}
+.profile-header .profile-close{width:38px;min-width:38px;flex-basis:38px}
+.profile-import{width:100%;box-sizing:border-box}
