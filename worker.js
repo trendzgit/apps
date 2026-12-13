@@ -8,6 +8,7 @@ import { onRequest as health } from "./functions/api/nse/health.js";
 import { onRequest as status } from "./functions/api/nse/status.js";
 import { onRequest as symbols } from "./functions/api/nse/symbols.js";
 import { onRequest as history } from "./functions/api/nse/history/[symbol].js";
+import { onRequest as outbackApi } from "./functions/api/[[route]].js";
 
 const HISTORY_ROUTE = /^\/api\/nse\/history\/([^/]+)$/;
 
