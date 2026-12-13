@@ -5,7 +5,7 @@
   <base href="./outback-haul/">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Outback Haul</title>
-  <link rel="stylesheet" href="./src/style.css?profile-save-20261212">
+  <link rel="stylesheet" href="./src/style.css">
   <script type="importmap">
   {
     "imports": {
@@ -34,7 +34,6 @@
     <button id="mu" aria-label="Sound">🔊</button>
     <button id="home" aria-label="Back to start">⌂</button>
     <button id="maps-btn" aria-label="Choose map">🗺</button>
-    <button id="profile-open" aria-label="Driver profile and save">👤</button>
     <button id="low-range" aria-label="Toggle low range" aria-pressed="false" title="High range: normal driving">4H</button>
   </div>
 
@@ -61,34 +60,6 @@
   <div class="pad" style="left:calc(14px + env(safe-area-inset-left))"><button data-k="l">◀</button><button data-k="r">▶</button></div>
   <div class="pad" style="right:calc(14px + env(safe-area-inset-right))"><button data-k="b" aria-label="Reverse or walk back">▼</button><button data-k="g" aria-label="Accelerate or walk forward">▲</button><button data-k="walk" class="walk-pad" aria-label="Hold to walk slowly">WALK</button></div>
 
-  <!-- player profile + local save / backup -->
-  <div id="profile-panel" class="profile-overlay" aria-hidden="true">
-    <section class="profile-card" role="dialog" aria-modal="true" aria-labelledby="profile-title">
-      <header class="profile-header">
-        <div class="profile-brand-mark">OH</div>
-        <div><h2 id="profile-title">Driver profile</h2><p>Outback Haul · Local garage record</p></div>
-        <button id="profile-close" class="profile-close" aria-label="Close profile">×</button>
-      </header>
-      <label class="profile-field" for="profile-name">Driver name
-        <input id="profile-name" type="text" maxlength="32" autocomplete="nickname" placeholder="Enter your name">
-      </label>
-      <label class="profile-field" for="profile-callsign">Call sign
-        <input id="profile-callsign" type="text" maxlength="18" placeholder="Optional driver tag">
-      </label>
-      <div class="profile-actions">
-        <button id="profile-save" class="profile-primary">Save profile</button>
-        <button id="game-save-now">Save game now</button>
-      </div>
-      <div class="profile-backups">
-        <button id="profile-export">Export backup</button>
-        <label for="profile-backup-file" class="profile-import">Import backup</label>
-        <input id="profile-backup-file" type="file" accept="application/json,.json" hidden>
-      </div>
-      <p id="profile-status" role="status">Saved in this browser on this device.</p>
-      <p class="profile-note">Cash, unlocked vehicles, map levels, player details and your last driving position save locally in this browser. Export a backup to move progress to another device. Clearing site data can erase local saves.</p>
-    </section>
-  </div>
-
   <!-- map select -->
   <div id="maps" class="screen" style="display:none">
     <div class="screen-inner">
@@ -100,6 +71,6 @@
   </div>
   <div id="loading" class="screen" style="display:none"><div class="screen-inner"><h1 id="loadingText">Loading…</h1></div></div>
 
-  <script type="module" src="./src/browser-entry.js?v=profile-save-20261212"></script>
+  <script type="module" src="./src/browser-entry.js?v=emblem-d1-20261213"></script>
 </body>
 </html>

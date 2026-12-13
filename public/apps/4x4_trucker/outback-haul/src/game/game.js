@@ -13,22 +13,22 @@ import { ColliderGrid, resolveColliders } from '../engine/colliders.js';
 import { EngineAudio } from '../engine/audio.js';
 import { DustParticles } from '../engine/particles.js';
 import { VEHICLES, createStreetVehicleDef } from '../vehicles/vehicleDefs.js';
-import { createVehicleVisual, tryLoadGlb } from '../vehicles/vehicleModels.js?v=vehicle-fleet-20261212';
-import { createCockpit } from '../vehicles/cockpit.js?v=clear-windshield-20261211';
+import { createVehicleVisual, tryLoadGlb } from '../vehicles/vehicleModels.js';
+import { createCockpit } from '../vehicles/cockpit.js?v=emblem-d1-20261213';
 import { MAPS, getMap } from '../maps/index.js';
 import { MAP_LINKS, edgeCrossed, arrivalPoint, drivableArrival } from '../maps/edges.js';
-import { loadSave, persist, mapProgress } from './save.js?v=profile-save-20261212';
+import { loadSave, persist, mapProgress } from './save.js';
 import { Hud } from './hud.js';
-import { Input } from './input.js?v=profile-save-20261212';
+import { Input } from './input.js';
 import { Minimap } from './minimap.js';
 import { CameraRig } from './cameraRig.js';
 import { CharacterController } from './characterController.js';
 import { JobSystem } from './jobs.js';
 import { MapSelect } from './mapSelect.js';
-import { ProfilePanel } from './profilePanel.js?v=profile-save-20261212';
-import { TrafficSystem } from '../traffic/trafficSystem.js?v=vehicle-fleet-20261212';
+import { TrafficSystem } from '../traffic/trafficSystem.js';
 import { PedestrianSystem } from '../pedestrians/pedestrianSystem.js';
 import { StandingVehicles } from './standingVehicles.js';
+import { initCloudSave } from './cloudSave.js';
 
 /** Wires every system together and runs the main loop. */
 export function createGame() {
@@ -58,38 +58,18 @@ export function createGame() {
   /** The vehicle's live state, written by VehiclePhysics each frame. */
   const state = { x: 0, z: 0, h: 0, v: 0, y: 0, ss: 0, hit: 0, land: 0, air: false };
   let map = null, mapGroup = null, mapRuntime = null, mapSpawn = null, vehicleIndex = 0, visual = null, loading = false;
-  let saveAccumulator = 0;
   let traffic = null, peds = null;
+  // Cloud save (Cloudflare D1): dormant unless /api answers; guests keep using localStorage.
+  initCloudSave(save, {
+    vehicleCount: VEHICLES.length,
+    toast: (m) => hud.toast(m),
+    onChange: () => { if (map) hud.setStats(mapProgress(save, map.id).level, save.cash); },
+  });
   const hazardProbe = createHazardProbe({
     colliders, getTraffic: () => traffic, getPeds: () => peds, getStanding: () => standing.getList(),
   });
   let dynamics = [], footDynamics = []; // moving/standing obstacles for the driven car, and for the character on foot
   let activeVehicleDef = VEHICLES[0];
-
-  function saveSession() {
-    if (map && !loading) {
-      save.lastMap = map.id;
-      save.session = {
-        mapId: map.id,
-        x: Number(state.x.toFixed(2)),
-        z: Number(state.z.toFixed(2)),
-        h: Number(state.h.toFixed(4)),
-        vehicleIndex,
-        savedAt: Date.now(),
-      };
-    }
-    return persist(save);
-  }
-
-  const profilePanel = new ProfilePanel({
-    save,
-    vehicleCount: VEHICLES.length,
-    onSave: saveSession,
-  });
-  window.addEventListener('pagehide', saveSession);
-  window.addEventListener('beforeunload', saveSession);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveSession(); });
-
   const parkedVehicles = [];
   const streetDrivers = [];
   const doorAnimations = [];
@@ -333,7 +313,7 @@ export function createGame() {
   }
 
   // ---- maps -------------------------------------------------------------------------------
-  function unloadMap(preserveJob = false) {
+  function unloadMap() {
     clearParkedVehicles();
     if (!mapGroup) return;
     stage.scene.remove(mapGroup);
@@ -344,7 +324,7 @@ export function createGame() {
     mapSpawn = null;
     traffic = peds = null;
     dynamics = footDynamics = [];
-    if (!preserveJob) jobs.cancel(true);
+    jobs.cancel(true);
   }
 
   // Driving off a linked edge loads the neighbouring map and places the car on its matching edge.
@@ -357,16 +337,14 @@ export function createGame() {
     loadMap(next, null, arrival);
   }
 
-  function loadMap(next, routeId = null, arrival = null, resume = false) {
-    if (map && !resume) saveSession();
-    if (resume && Number.isInteger(save.session?.vehicleIndex)) vehicleIndex = save.session.vehicleIndex;
+  function loadMap(next, routeId = null, arrival = null) {
     const selectedRoute = (next.routes || []).find((route) => route.id === routeId) || null;
     const selectedSpawn = selectedRoute?.spawn || next.spawn;
     loading = true;
     $('loadingText').textContent = 'Loading ' + next.name + '…';
     $('loading').style.display = 'flex';
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      unloadMap(resume);
+      unloadMap();
       map = next;
       mapSpawn = selectedSpawn;
       physics.setTerrain(map.heightAt, map.size, map.physicsDivisions);
@@ -376,7 +354,7 @@ export function createGame() {
       mapRuntime = map.build({ group: mapGroup, colliders, low: LOW_QUALITY, physics }) || {};
       atmosphere.configure(map.atmosphere);
       minimap.setMap(map);
-      jobs.setMap(map, resume);
+      jobs.setMap(map);
       dust.clear();
 
       gameMode = 'vehicle';
@@ -423,10 +401,9 @@ export function createGame() {
       }
       dynamics = [traffic, peds, standing].filter(Boolean);
       footDynamics = [traffic, peds].filter(Boolean);
-      hud.toast(jobs.job ? 'Delivery resumed · ' + (jobs.job.picked ? 'continue to ' + jobs.job.b.name : 'pick up at ' + jobs.job.a.name) : 'Free roam. Stop and press E to exit; press E beside your vehicle to enter.');
+      hud.toast('Free roam. Stop and press E to exit; press E beside your vehicle to enter.');
       $('loading').style.display = 'none';
       loading = false;
-      saveSession();
     }));
   }
 
@@ -568,7 +545,6 @@ export function createGame() {
     const s = mapSpawn || map.spawn;
     Object.assign(state, { x: s.x, z: s.z, h: s.h, v: 0 });
     vehiclePhysics.teleport(s.x, map.heightAt(s.x, s.z) + 1.4, s.z, s.h);
-    saveSession();
   };
 
   input.bindActions({
@@ -578,7 +554,6 @@ export function createGame() {
       let i = vehicleIndex;
       do i = (i + 1) % VEHICLES.length; while (!save.owned[i]);
       selectVehicle(i);
-      saveSession();
       hud.toast(VEHICLES[vehicleIndex].name);
     },
     buyVehicle() {
@@ -591,7 +566,7 @@ export function createGame() {
       save.cash -= def.cost;
       save.owned[i] = 1;
       selectVehicle(i);
-      saveSession();
+      persist(save);
       hud.setStats(mapProgress(save, map.id).level, save.cash);
       hud.toast(def.name + ' unlocked');
     },
@@ -737,12 +712,6 @@ export function createGame() {
     } else {
       hud.setInteract('…', false);
     }
-
-    saveAccumulator += dt;
-    if (saveAccumulator >= 12) {
-      saveAccumulator = 0;
-      saveSession();
-    }
   }
 
   let last = performance.now();
@@ -751,20 +720,18 @@ export function createGame() {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (!map || loading) return;
-    if (dt > 0 && !mapSelect.visible && !profilePanel.isOpen) update(dt);
+    if (dt > 0 && !mapSelect.visible) update(dt);
     cameraRig.render(activePlayer());
     performanceHud?.update(now);
   })(last);
 
   // ---- boot -------------------------------------------------------------------------------
   const direct = params.has('bench') ? 'outback' : params.get('map');
-  const savedMap = MAPS.find((candidate) => candidate.id === save.session?.mapId);
   if (direct && MAPS.some((m) => m.id === direct)) loadMap(getMap(direct));
-  else if (savedMap) loadMap(savedMap, null, save.session, true);
   else mapSelect.show(null);
 
   if (params.has('debug')) window.__game = {
     update, colliders, get traffic() { return traffic; }, get peds() { return peds; }, standing, state, character, get gameMode() { return gameMode; },
-    save, profilePanel, get map() { return map; }, input, assist, vehiclePhysics, cameraRig, stage, atmosphere, jobs, loadMap, MAPS, parkedVehicles, streetDrivers, doorAnimations,
+    save, get map() { return map; }, input, assist, vehiclePhysics, cameraRig, stage, atmosphere, jobs, loadMap, MAPS, parkedVehicles, streetDrivers, doorAnimations,
   };
 }

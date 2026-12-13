@@ -33,8 +33,7 @@ export class Input {
     // One capture-phase handler owns keyboard input. This avoids shortcut listeners
     // being lost when the canvas or HUD has focus, and handles the physical KeyE key.
     this._keyDown = (e) => {
-      const target = e.target;
-      if (target?.matches?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (e.target?.tagName === 'INPUT') return; // typing in the account form must not drive the car
       const key = e.key || '';
       const code = e.code || '';
       const direction = KEYS[code] || KEYS[key] || KEYS[key.toLowerCase()];
@@ -54,6 +53,7 @@ export class Input {
     };
 
     this._keyUp = (e) => {
+      if (e.target?.tagName === 'INPUT') return; // typing in the account form must not drive the car
       const key = e.key || '';
       const code = e.code || '';
       const direction = KEYS[code] || KEYS[key] || KEYS[key.toLowerCase()];

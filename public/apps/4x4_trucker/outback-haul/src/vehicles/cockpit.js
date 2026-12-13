@@ -4,6 +4,7 @@ import {
   MeshBasicMaterial, MeshStandardMaterial, CanvasTexture, DoubleSide, SRGBColorSpace, RepeatWrapping, Vector3,
 } from 'three';
 import { phong } from '../util/materials.js';
+import { drawLogo } from './vehicleDetail.js';
 
 const DEG = Math.PI / 180;
 // Keep the windshield clear. Raise this above 0 only when a visible tint is explicitly wanted.
@@ -78,16 +79,12 @@ const grilleTexture = (rx, ry) => {
   return t;
 };
 
-/** Steering-wheel hub badge: a generic wordmark, so no real brand is used. */
+/** Steering-wheel hub badge: the game's own emblem (no real brand). */
 const badgeTexture = () => paintedTexture(256, 256, (c, w, h) => {
   c.fillStyle = '#0d0e10'; c.fillRect(0, 0, w, h);
-  c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillStyle = '#eef1f4'; c.font = 'italic 900 46px sans-serif';
-  c.fillText('OUTBACK', w / 2, h / 2 - 14);
-  c.strokeStyle = '#eef1f4'; c.lineWidth = 5; c.lineCap = 'round';
-  c.beginPath(); c.moveTo(52, h / 2 + 12); c.lineTo(w - 52, h / 2 + 12); c.stroke();
-  c.fillStyle = '#6b707a'; c.font = '600 20px sans-serif';
-  c.fillText('AIRBAG', w / 2, h - 50);
+  drawLogo(c, w / 2, h / 2 - 14, 92);
+  c.fillStyle = '#6b707a'; c.font = '600 20px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('AIRBAG', w / 2, h - 26);
 });
 
 /** Climate / media panel: temperature read-out, hard keys and the two knob positions. */

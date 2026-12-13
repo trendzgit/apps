@@ -1,7 +1,7 @@
 import { $ } from '../util/dom.js';
 import { MAPS } from '../maps/index.js';
 import { renderMapImage } from './minimap.js';
-import { mapProgress } from './save.js?v=profile-save-20261212';
+import { mapProgress } from './save.js';
 
 /** Full-screen map chooser with a live-rendered overview thumbnail per map. */
 export class MapSelect {

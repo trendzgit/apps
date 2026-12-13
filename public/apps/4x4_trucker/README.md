@@ -81,3 +81,8 @@ Phase 4 adds lightweight instanced riverbank shrubs, grass/reeds, submerged pebb
 ## Phase 5 — Driving hero effects
 
 Phase 5 adds wheel-positioned dust on loose surfaces, outward/backward water spray at submerged wheels, and expanding surface ripples rendered in one instanced batch. It does not change vehicle physics, water levels, route geometry or map layouts. Water splash/ripple effects are disabled in low-quality mode. See `PHASE5_CHANGELOG.md` for validation details and known browser-test limits.
+
+
+## Accounts and cloud save (Cloudflare D1)
+
+The 👤 button signs players in and keeps cash, vehicles and level progress in a D1 database via `functions/api/`. Guests still save to the browser. Setup, local testing and the garage / marketplace roadmap are in `DEPLOY_D1.md`.
