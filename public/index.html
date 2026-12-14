@@ -25,6 +25,7 @@
   --ink:#163d55; --muted:rgba(22,61,85,.66);
   --sky-top:#a9d2e5; --sky-mid:#c8e1e9; --sky-low:#d9e8df; --sky-base:#b9d6e2;
   --glow:rgba(255,224,164,.48); --veil:rgba(0,0,0,0);
+  --sun:rgba(255,240,200,.55); --sheen:rgba(255,248,225,.16); --cloud:rgba(255,255,255,.30); --pass:150s;
   --blob1:rgba(98,170,200,.34); --blob2:rgba(255,222,176,.30);
   --glass-hi:rgba(255,255,255,.44); --glass-lo:rgba(226,243,249,.16);
   --hair:rgba(22,61,85,.10); --row-hover:rgba(255,255,255,.34); --tile:rgba(255,255,255,.38);
@@ -36,13 +37,13 @@
 }
 
 /* Time of day (day is the default above) */
-:root[data-period="dawn"]{--sky-top:#b4c6dc;--sky-mid:#d9d8e3;--sky-low:#ecdcd3;--sky-base:#c6cde0;--glow:rgba(255,206,170,.50);--blob2:rgba(255,196,168,.34)}
-:root[data-period="dusk"]{--sky-top:#8ea4c3;--sky-mid:#bdbed0;--sky-low:#dcc6bd;--sky-base:#9eaec7;--glow:rgba(255,186,150,.42);--blob2:rgba(255,172,146,.30)}
+:root[data-period="dawn"]{--sky-top:#b4c6dc;--sky-mid:#d9d8e3;--sky-low:#ecdcd3;--sky-base:#c6cde0;--glow:rgba(255,206,170,.50);--blob2:rgba(255,196,168,.34);--sun:rgba(255,200,160,.55);--cloud:rgba(255,244,240,.26)}
+:root[data-period="dusk"]{--sky-top:#8ea4c3;--sky-mid:#bdbed0;--sky-low:#dcc6bd;--sky-base:#9eaec7;--glow:rgba(255,186,150,.42);--blob2:rgba(255,172,146,.30);--sun:rgba(255,172,134,.5);--cloud:rgba(255,236,230,.22)}
 :root[data-period="night"]{
   color-scheme:dark;
   --ink:#e9f4fb; --muted:rgba(226,239,249,.64);
   --sky-top:#10283f; --sky-mid:#1b3d58; --sky-low:#294d65; --sky-base:#122f49;
-  --glow:rgba(179,211,239,.18); --blob1:rgba(70,130,170,.30); --blob2:rgba(120,160,210,.16);
+  --glow:rgba(179,211,239,.18); --blob1:rgba(70,130,170,.30); --blob2:rgba(120,160,210,.16); --cloud:rgba(160,190,215,.12);
   --glass-hi:rgba(225,242,255,.14); --glass-lo:rgba(225,242,255,.04);
   --hair:rgba(255,255,255,.09); --row-hover:rgba(255,255,255,.08); --tile:rgba(255,255,255,.08);
   --edge-o:.5; --shadow:0 20px 48px rgba(0,10,24,.32); --solid:rgba(22,50,72,.95);
@@ -51,10 +52,13 @@
 /* Weather tints the sky rather than replacing it */
 :root[data-weather="cloud"]{--veil:rgba(150,170,182,.20)}
 :root[data-weather="rain"]{--veil:rgba(96,120,136,.34)}
-:root[data-weather="snow"]{--veil:rgba(236,243,247,.26)}
+:root[data-weather="snow"]{--veil:rgba(170,188,200,.30)}
+:root[data-weather="storm"]{--veil:rgba(62,80,96,.46)}
+:root[data-wind="high"]{--pass:50s}
 :root[data-period="night"][data-weather="cloud"]{--veil:rgba(10,22,36,.20)}
 :root[data-period="night"][data-weather="rain"]{--veil:rgba(8,18,30,.34)}
 :root[data-period="night"][data-weather="snow"]{--veil:rgba(150,172,190,.12)}
+:root[data-period="night"][data-weather="storm"]{--veil:rgba(6,14,26,.42)}
 
 *{box-sizing:border-box}
 html,body{min-height:100%}
@@ -78,9 +82,23 @@ body::before{
     radial-gradient(ellipse at 52% 92%,var(--blob2),transparent 30%);
   animation:drift 26s ease-in-out infinite alternate;
 }
-#rain{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;opacity:0;transition:opacity .8s ease}
+#fx,.sun,.clouds{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1.4s ease}
+.sun::before,.sun::after{content:"";position:absolute;inset:0}
+.sun::before{background:radial-gradient(circle at 84% 14%,var(--sun),transparent 26%);transform-origin:84% 14%;animation:bloom 10s ease-in-out infinite alternate}
+.sun::after{background:linear-gradient(115deg,transparent 40%,var(--sheen) 50%,transparent 60%) 0 0/280% 100% no-repeat;animation:sheen 36s linear infinite}
+.clouds{
+  background:
+    radial-gradient(ellipse 18% 9% at 24% 16%,var(--cloud),transparent 72%),
+    radial-gradient(ellipse 24% 11% at 60% 30%,var(--cloud),transparent 72%),
+    radial-gradient(ellipse 15% 8% at 84% 12%,var(--cloud),transparent 72%);
+  background-size:100vw 100%;background-repeat:repeat-x;
+  animation:pass var(--pass) linear infinite;
+}
+:root[data-weather="clear"]:not([data-period="night"]) .sun,:root[data-weather="cloud"] .clouds{opacity:1}
+:root[data-weather="rain"] .clouds,:root[data-weather="storm"] .clouds{opacity:.9;--cloud:rgba(40,62,80,.26)}
 
-.home{width:min(1160px,100%);min-height:100svh;margin-inline:auto;padding:clamp(22px,4vw,54px);display:flex;flex-direction:column;align-items:flex-start}
+.home{min-height:100svh;padding:clamp(22px,4vw,54px);display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);column-gap:clamp(24px,4vw,64px);align-items:start}
+.rail{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
 
 .topbar{display:flex;align-items:center;gap:clamp(20px,4vw,48px);min-height:112px}
 .orbit-brand{width:clamp(82px,10vw,116px);flex:0 0 auto;color:#eaf8f1;filter:drop-shadow(0 0 12px rgba(238,252,255,.45))}
@@ -92,19 +110,17 @@ body::before{
 
 .weather{display:flex;align-items:center;gap:11px;min-width:94px}
 .weather-icon{width:34px;height:34px;flex:0 0 auto;color:#e8b24f;filter:drop-shadow(0 1px 6px rgba(22,61,85,.22))}
-:root[data-weather="cloud"] .weather-icon,:root[data-weather="rain"] .weather-icon,:root[data-weather="snow"] .weather-icon{color:#f4f9fc}
+:root[data-weather="cloud"] .weather-icon,:root[data-weather="rain"] .weather-icon,:root[data-weather="storm"] .weather-icon,:root[data-weather="snow"] .weather-icon{color:#f4f9fc}
 :root[data-period="night"] .weather-icon{color:#e3ecf6}
 .temperature{display:block;font-size:clamp(22px,3vw,30px);line-height:1;font-weight:560;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .condition{display:block;margin-top:5px;color:var(--muted);font-size:12px;letter-spacing:.015em}
 
-.hello{margin-top:clamp(36px,9vh,84px)}
-.hello h1{margin:0;font-size:clamp(26px,4.2vw,36px);font-weight:540;letter-spacing:-.03em;line-height:1.1}
-.hello p{display:flex;gap:14px;margin:9px 0 0;color:var(--muted);font-size:13px;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.today{display:flex;gap:14px;margin:clamp(32px,8vh,72px) 0 14px 6px;color:var(--muted);font-size:13px;letter-spacing:.01em;font-variant-numeric:tabular-nums}
 
 /* One frosted panel: sheen, hairline edge, faint grain */
 .app-dock{
   position:relative;isolation:isolate;display:flex;flex-direction:column;
-  width:min(100%,360px);margin-top:24px;padding:6px;border-radius:26px;
+  width:min(100%,360px);padding:6px;border-radius:26px;
   background:var(--panel-bg);
   box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.45);
   -webkit-backdrop-filter:var(--panel-blur);backdrop-filter:var(--panel-blur);
@@ -136,13 +152,17 @@ body::before{
 @media (hover:hover){.app-dock:hover .app-key,.app-dock:focus-within .app-key{opacity:.7}}
 
 @keyframes drift{to{transform:translate3d(-2%,2%,0)}}
+@keyframes bloom{to{transform:scale(1.08);opacity:.75}}
+@keyframes sheen{from{background-position:100% 0}to{background-position:-100% 0}}
+@keyframes pass{from{background-position-x:0}to{background-position-x:100vw}}
 
+@media (max-width:760px){.home{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:520px){
   .home{padding:24px 20px}
   .topbar{min-height:86px;gap:18px}
   .orbit-brand{width:78px}
-  .hello{margin-top:40px}
-  .app-dock{width:100%;margin-top:22px}
+  .today{margin-top:36px}
+  .app-dock{width:100%}
   .app-link{height:52px}
 }
 @media (prefers-reduced-transparency:reduce){:root{--panel-bg:var(--solid);--panel-blur:none}}
@@ -152,8 +172,11 @@ body::before{
 </style>
 </head>
 <body>
-<canvas id="rain" aria-hidden="true"></canvas>
+<div class="sun" aria-hidden="true"></div>
+<div class="clouds" aria-hidden="true"></div>
+<canvas id="fx" aria-hidden="true"></canvas>
 <main class="home">
+  <div class="rail">
   <header class="topbar">
     <div class="orbit-brand" aria-hidden="true">
       <svg viewBox="0 0 160 160">
@@ -178,10 +201,7 @@ body::before{
     </div>
   </header>
 
-  <section class="hello" aria-label="Today">
-    <h1 id="greeting">Hello</h1>
-    <p><span id="date"></span><span id="clock"></span></p>
-  </section>
+  <p class="today"><span id="date"></span><span id="clock"></span></p>
 
   <nav class="app-dock" aria-label="Apps">
     <a class="app-link" href="/apps/nseb2/"><span class="app-icon" aria-hidden="true">🏦</span><span class="app-title">NSE-B2</span></a>
@@ -190,6 +210,8 @@ body::before{
     <a class="app-link" href="/apps/grocery/"><span class="app-icon" aria-hidden="true">🛒</span><span class="app-title">Grocery Comparator</span></a>
     <a class="app-link" href="/apps/promptforge/"><span class="app-icon" aria-hidden="true">🤖</span><span class="app-title">PromptForge</span></a>
   </nav>
+  </div>
+  <div class="stage"><!-- reserved for future widgets --></div>
 </main>
 
 <script>
@@ -209,11 +231,17 @@ body::before{
     moon: '<path d="M29.8 25.6A14.5 14.5 0 0 1 14.4 10.2 14.8 14.8 0 1 0 29.8 25.6Z" fill="currentColor"/><path d="m29 6 .8 2.2L32 9l-2.2.8L29 12l-.8-2.2L26 9l2.2-.8L29 6Z" fill="currentColor"/>',
     cloud: '<path d="M10 29h19a7 7 0 0 0 .5-14 10 10 0 0 0-19-1A7.5 7.5 0 0 0 10 29Z" fill="currentColor" opacity=".9"/>',
     rain: '<path d="M10 24h19a7 7 0 0 0 .5-14 10 10 0 0 0-19-1A7.5 7.5 0 0 0 10 24Z" fill="currentColor" opacity=".85"/><path d="m14 29-2 5m10-5-2 5m10-5-2 5" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>',
+    storm: '<path d="M10 24h19a7 7 0 0 0 .5-14 10 10 0 0 0-19-1A7.5 7.5 0 0 0 10 24Z" fill="currentColor" opacity=".85"/><path d="M22 23l-6 8.5h4.6L18 38l8.5-10.5h-4.8L24 23Z" fill="#f2c85b"/>',
     snow: '<path d="M10 23h19a7 7 0 0 0 .5-14 10 10 0 0 0-19-1A7.5 7.5 0 0 0 10 23Z" fill="currentColor" opacity=".85"/><path d="M14 29v7m-3.5-3.5h7M27 29v7m-3.5-3.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
   };
 
   let st = {}, failed = false;
   try { st = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) {}
+
+  // Preview any weather: ?fx=clear|cloud|rain|snow|storm (add &wind=20 for gusts)
+  const CODES = { clear: 0, cloud: 3, rain: 63, snow: 73, storm: 95 }, Q = new URLSearchParams(location.search), fx = Q.get('fx');
+  const DEMO = Object.prototype.hasOwnProperty.call(CODES, fx) ? CODES[fx] : undefined;
+  if (DEMO !== undefined) st = { t: Date.now(), temp: 58, code: DEMO, wind: +Q.get('wind') || 0 };
 
   // Open-Meteo weather codes -> [kind, label]
   const kindOf = c =>
@@ -224,7 +252,7 @@ body::before{
     c <= 57 ? ['rain', 'Drizzle'] :
     (c <= 67 || (c >= 80 && c <= 82)) ? ['rain', 'Rain'] :
     (c <= 77 || c === 85 || c === 86) ? ['snow', 'Snow'] :
-    c >= 95 ? ['rain', 'Storm'] : ['cloud', 'Cloudy'];
+    c >= 95 ? ['storm', 'Storm'] : ['cloud', 'Cloudy'];
 
   const hm = s => { const [h, m] = String(s).slice(11, 16).split(':'); return +h + m / 60; };
 
@@ -236,88 +264,174 @@ body::before{
     return h < rise - w || h >= set + w ? 'night' : h < rise + w ? 'dawn' : h >= set - w ? 'dusk' : 'day';
   };
 
-  const greet = h => h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Good night';
   const fmtDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const fmtTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
-  // Rain: faint streaks falling at a slight angle, drawn only while it is raining
-  const canvas = $('rain'), ctx = canvas.getContext('2d');
+  // Sky effects on one canvas: rain, storm (rain + lightning), snow, stars on clear nights, wind gusts
+  const cv = $('fx'), ctx = cv.getContext('2d');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const WIND = .2;
-  let drops = [], W = 0, H = 0, raf = 0, last = 0, raining = false;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  let parts = [], wisps = [], bolt = null, mode = 'none', gusty = false;
+  let W = 0, H = 0, raf = 0, last = 0, lean = .12, drift = 0, nextGust = 0, nextBolt = 0;
 
-  function drop(first) {
-    const z = .45 + Math.random() * .55, len = 10 + 20 * z; // nearer drops are longer, faster, brighter
-    return { x: Math.random() * (W + H * .25) - H * .25, y: first ? Math.random() * H : -len - Math.random() * 40, z, len, v: 420 + 520 * z, a: .1 + .26 * z };
+  function spawn(first) {
+    const z = .45 + Math.random() * .55;
+    if (mode === 'stars') return { x: Math.random() * W, y: Math.random() * H * .8, z, ph: Math.random() * 6.28, sp: .4 + Math.random() * 1.1 };
+    if (mode === 'snow') {
+      const span = drift * 12;
+      return { x: Math.random() * (W + span) - span, y: first ? Math.random() * H : -8, z, ph: Math.random() * 6.28, f: .4 + Math.random() * .8, v: 22 + 40 * z };
+    }
+    const len = 10 + 20 * z; // nearer drops are longer, faster and brighter
+    return { x: Math.random() * (W + H * lean) - H * lean, y: first ? Math.random() * H : -len - Math.random() * 40, z, len, v: (420 + 520 * z) * (mode === 'storm' ? 1.15 : 1), a: .1 + .26 * z };
   }
+
+  function seed() {
+    const [div, lo, hi] = { rain: [9000, 60, 180], storm: [6000, 90, 260], snow: [14000, 40, 140], stars: [16000, 30, 90] }[mode] || [1, 0, 0];
+    parts = Array.from({ length: Math.round(clamp(W * H / div, lo, hi)) }, () => spawn(true));
+  }
+
   function fit() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = innerWidth; H = innerHeight;
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.lineCap = 'round';
-    drops = Array.from({ length: Math.round(Math.min(180, Math.max(60, W * H / 9000))) }, () => drop(true));
+    ctx.lineCap = ctx.lineJoin = 'round';
+    seed();
   }
-  function fall(t) {
-    raf = requestAnimationFrame(fall);
-    const dt = Math.min((t - last) / 1000, .05); last = t;
-    ctx.clearRect(0, 0, W, H);
-    for (const d of drops) {
-      d.y += d.v * dt; d.x += d.v * dt * WIND;
-      if (d.y - d.len > H) Object.assign(d, drop(false));
-      ctx.strokeStyle = 'rgba(232,245,255,' + d.a + ')';
-      ctx.lineWidth = .6 + d.z * .7;
-      ctx.beginPath();
-      ctx.moveTo(d.x - d.len * WIND, d.y - d.len);
-      ctx.lineTo(d.x, d.y);
-      ctx.stroke();
+
+  // A gust is a few faint streaks crossing the screen in about two seconds, every 5-11 seconds
+  function gust(t, dt) {
+    if (t > nextGust) {
+      nextGust = t + 5000 + Math.random() * 6000;
+      for (let i = 0, n = 3 + Math.floor(Math.random() * 3); i < n; i++) {
+        const len = 140 + Math.random() * 200;
+        wisps.push({ x: -len - Math.random() * 500, y: Math.random() * H * .85, len, v: 1000 + Math.random() * 600, a: .08 + Math.random() * .12, r: -Math.random() * .05 });
+      }
+    }
+    wisps = wisps.filter(w => w.x - w.len < W);
+    ctx.lineWidth = 1.2;
+    for (const w of wisps) {
+      w.x += w.v * dt;
+      const g = ctx.createLinearGradient(w.x - w.len, 0, w.x, 0);
+      g.addColorStop(0, 'rgba(235,245,255,0)'); g.addColorStop(1, 'rgba(235,245,255,' + w.a + ')');
+      ctx.strokeStyle = g;
+      ctx.beginPath(); ctx.moveTo(w.x - w.len, w.y); ctx.lineTo(w.x, w.y + w.len * w.r); ctx.stroke();
     }
   }
-  function setRain(on) {
-    on = on && !calm.matches;
-    if (on === raining) return;
-    raining = on;
-    canvas.style.opacity = on ? 1 : 0;
-    if (on) { fit(); last = performance.now(); raf = requestAnimationFrame(fall); }
-    else { cancelAnimationFrame(raf); setTimeout(() => { if (!raining) ctx.clearRect(0, 0, W, H); }, 900); }
+
+  // Lightning: a brief flash (sometimes with a bolt) lasting under a second, every 7-19 seconds
+  function thunder(t) {
+    if (!bolt && t > nextBolt) {
+      nextBolt = t + 7000 + Math.random() * 12000;
+      let x = W * (.15 + Math.random() * .7), y = 0;
+      const pts = [[x, y]], br = [], end = H * (.4 + Math.random() * .3);
+      while (y < end) {
+        y += 26 + Math.random() * 30; x += (Math.random() - .5) * 46; pts.push([x, y]);
+        if (pts.length > 3 && Math.random() < .16) {
+          const dir = Math.random() < .5 ? -1 : 1, b = [[x, y]];
+          for (let i = 0, bx = x, by = y; i < 4; i++) { bx += dir * (8 + Math.random() * 14); by += 18 + Math.random() * 22; b.push([bx, by]); }
+          br.push(b);
+        }
+      }
+      bolt = { t, pts: Math.random() < .4 ? null : pts, br };
+    }
+    if (!bolt) return;
+    const k = (t - bolt.t) / 1000;
+    const f = k < .08 ? 1 : k < .14 ? .25 : k < .24 ? .8 : .8 * (1 - (k - .24) / .5);
+    if (f <= 0) { bolt = null; return; }
+    ctx.fillStyle = 'rgba(214,230,255,' + .16 * f + ')'; ctx.fillRect(0, 0, W, H);
+    if (!bolt.pts) return;
+    ctx.strokeStyle = 'rgba(240,247,255,' + .9 * f + ')';
+    ctx.shadowColor = 'rgba(170,200,255,.9)'; ctx.shadowBlur = 16;
+    for (const p of [bolt.pts, ...bolt.br]) {
+      ctx.lineWidth = p === bolt.pts ? 1.8 : 1;
+      ctx.beginPath(); p.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
   }
-  addEventListener('resize', () => { if (raining) fit(); });
+
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min((t - last) / 1000, .05), s = t / 1000; last = t;
+    ctx.clearRect(0, 0, W, H);
+    for (const d of parts) {
+      if (mode === 'stars') {
+        ctx.fillStyle = 'rgba(235,245,255,' + (.15 + .6 * d.z * (.5 + .5 * Math.sin(s * d.sp + d.ph))) + ')';
+        ctx.beginPath(); ctx.arc(d.x, d.y, .4 + d.z * .8, 0, 6.283); ctx.fill();
+      } else if (mode === 'snow') {
+        d.y += d.v * dt; d.x += drift * d.z * dt;
+        const x = d.x + Math.sin(s * d.f + d.ph) * 10 * d.z;
+        if (d.y > H + 8 || x > W + 40) Object.assign(d, spawn(false));
+        ctx.fillStyle = 'rgba(255,255,255,' + (.35 + .5 * d.z) + ')';
+        ctx.beginPath(); ctx.arc(x, d.y, .8 + 1.9 * d.z, 0, 6.283); ctx.fill();
+      } else {
+        d.y += d.v * dt; d.x += d.v * dt * lean;
+        if (d.y - d.len > H) Object.assign(d, spawn(false));
+        ctx.strokeStyle = 'rgba(232,245,255,' + d.a + ')'; ctx.lineWidth = .6 + d.z * .7;
+        ctx.beginPath(); ctx.moveTo(d.x - d.len * lean, d.y - d.len); ctx.lineTo(d.x, d.y); ctx.stroke();
+      }
+    }
+    if (gusty) gust(t, dt);
+    if (mode === 'storm') thunder(t);
+  }
+
+  function setFx(kind, night, wind) {
+    lean = .1 + clamp(wind, 0, 40) * .01; drift = wind * 1.6;
+    const off = calm.matches;
+    const m = off ? 'none' : (kind === 'rain' || kind === 'storm' || kind === 'snow') ? kind : (kind === 'clear' && night) ? 'stars' : 'none';
+    const g = !off && wind >= 15;
+    if (m !== mode || g !== gusty) {
+      mode = m; gusty = g; bolt = null; wisps = [];
+      if (m === 'storm') nextBolt = performance.now() + 1200 + Math.random() * 2000;
+      seed();
+    }
+    const on = mode !== 'none' || gusty;
+    cv.style.opacity = on ? 1 : 0;
+    if (on && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    if (!on && raf) { cancelAnimationFrame(raf); raf = 0; setTimeout(() => { if (!raf) ctx.clearRect(0, 0, W, H); }, 1500); }
+  }
+
+  fit();
+  addEventListener('resize', fit);
   calm.addEventListener('change', render);
 
   function render() {
-    const now = new Date(), period = periodAt(now);
+    const now = new Date(), period = periodAt(now), night = period === 'night';
     const fresh = st.t && Date.now() - st.t < FRESH && typeof st.code === 'number';
-    const [kind, label] = fresh ? kindOf(st.code) : ['clear', ''];
+    const [kind, label] = fresh ? kindOf(st.code) : ['none', ''];
+    const wind = fresh ? st.wind || 0 : 0, windy = wind >= 15;
 
     root.dataset.period = period;
     root.dataset.weather = kind;
-    setRain(kind === 'rain');
+    root.dataset.wind = windy ? 'high' : 'calm';
     themeMeta.content = THEME[period];
-    $('greeting').textContent = greet(now.getHours());
+    setFx(kind, night, wind);
     $('date').textContent = fmtDate.format(now);
     $('clock').textContent = fmtTime.format(now);
 
     if (fresh) {
+      const text = kind === 'clear' ? (night ? 'Clear' : 'Sunny') : label;
       $('temperature').textContent = Math.round(st.temp) + unit;
-      $('condition').textContent = kind === 'clear' ? (period === 'night' ? 'Clear' : 'Sunny') : label;
-      $('weather-icon').innerHTML = ICONS[kind === 'clear' ? (period === 'night' ? 'moon' : 'sun') : kind];
+      $('condition').textContent = windy ? text + ', windy' : text;
+      $('weather-icon').innerHTML = ICONS[kind === 'clear' ? (night ? 'moon' : 'sun') : kind];
     } else {
       $('temperature').textContent = '--°';
       $('condition').textContent = failed ? 'Weather unavailable' : 'Loading weather';
-      $('weather-icon').innerHTML = ICONS[period === 'night' ? 'moon' : 'sun'];
+      $('weather-icon').innerHTML = ICONS[night ? 'moon' : 'sun'];
     }
   }
 
   const URL_ = 'https://api.open-meteo.com/v1/forecast?latitude=' + CFG.lat + '&longitude=' + CFG.lon +
-    '&current=temperature_2m,weather_code&daily=sunrise,sunset&forecast_days=1&temperature_unit=' + CFG.unit + '&timezone=auto';
+    '&current=temperature_2m,weather_code,wind_speed_10m&wind_speed_unit=mph&daily=sunrise,sunset&forecast_days=1&temperature_unit=' + CFG.unit + '&timezone=auto';
 
   async function refresh() {
+    if (DEMO !== undefined) return;
     try {
       const res = await fetch(URL_, { cache: 'no-store' });
       if (!res.ok) throw new Error('Weather unavailable');
       const d = await res.json(), c = d.current;
       if (typeof c.temperature_2m !== 'number' || typeof c.weather_code !== 'number') throw new Error('Incomplete weather data');
-      st = { t: Date.now(), temp: c.temperature_2m, code: c.weather_code, rise: hm(d.daily && d.daily.sunrise && d.daily.sunrise[0]), set: hm(d.daily && d.daily.sunset && d.daily.sunset[0]) };
+      st = { t: Date.now(), temp: c.temperature_2m, code: c.weather_code, wind: c.wind_speed_10m, rise: hm(d.daily && d.daily.sunrise && d.daily.sunrise[0]), set: hm(d.daily && d.daily.sunset && d.daily.sunset[0]) };
       failed = false;
       try { localStorage.setItem(STORE, JSON.stringify(st)); } catch (e) {}
     } catch (e) { failed = true; }
