@@ -11,6 +11,18 @@
     // Static files are still served directly; only /api/* runs the Worker.
     "run_worker_first": ["/api/*"]
   },
+  // D1 database for Outback Haul accounts and cloud saves. The binding name must stay DB (the API reads env.DB).
+  // Declared here on purpose: this file is the source of truth for the Worker, and keep_vars below only protects
+  // variables and secrets, so a binding added only in the dashboard can be lost on the next deploy.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "outback-haul",
+      "database_id": "9cac0d77-01e4-4cc1-aa19-67c226d9f130",
+      // Relative to this file, so `npx wrangler d1 migrations apply outback-haul --remote` works from the repo root.
+      "migrations_dir": "public/apps/4x4_trucker/migrations"
+    }
+  ],
   // Keep the variables and secrets you add in the dashboard (B2_ENDPOINT, B2_BUCKET, ...) on every deploy.
   // Without this, `wrangler deploy` deletes dashboard variables that are not in this file.
   "keep_vars": true
