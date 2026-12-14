@@ -70,7 +70,7 @@ body{
 }
 
 /* Soft colour behind the panel gives the glass something to blur */
-body::before,body::after{content:"";position:fixed;inset:-12%;z-index:-1;pointer-events:none}
+body::before{content:"";position:fixed;inset:-12%;z-index:-1;pointer-events:none}
 body::before{
   background:
     radial-gradient(ellipse at 84% 18%,rgba(255,244,211,.30),transparent 24%),
@@ -78,12 +78,7 @@ body::before{
     radial-gradient(ellipse at 52% 92%,var(--blob2),transparent 30%);
   animation:drift 26s ease-in-out infinite alternate;
 }
-body::after{
-  opacity:0;
-  background:repeating-linear-gradient(108deg,transparent 0 18px,rgba(235,248,255,.20) 19px,transparent 20px 39px);
-  transition:opacity .8s ease;
-}
-:root[data-weather="rain"] body::after{opacity:.5;animation:rainfall .7s linear infinite}
+#rain{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;opacity:0;transition:opacity .8s ease}
 
 .home{width:min(1160px,100%);min-height:100svh;margin-inline:auto;padding:clamp(22px,4vw,54px);display:flex;flex-direction:column;align-items:flex-start}
 
@@ -140,7 +135,6 @@ body::after{
 .app-key{margin-left:auto;padding-left:12px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .25s ease}
 @media (hover:hover){.app-dock:hover .app-key,.app-dock:focus-within .app-key{opacity:.7}}
 
-@keyframes rainfall{to{background-position:-24px 42px}}
 @keyframes drift{to{transform:translate3d(-2%,2%,0)}}
 
 @media (max-width:520px){
@@ -158,6 +152,7 @@ body::after{
 </style>
 </head>
 <body>
+<canvas id="rain" aria-hidden="true"></canvas>
 <main class="home">
   <header class="topbar">
     <div class="orbit-brand" aria-hidden="true">
@@ -245,6 +240,50 @@ body::after{
   const fmtDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const fmtTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
+  // Rain: faint streaks falling at a slight angle, drawn only while it is raining
+  const canvas = $('rain'), ctx = canvas.getContext('2d');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const WIND = .2;
+  let drops = [], W = 0, H = 0, raf = 0, last = 0, raining = false;
+
+  function drop(first) {
+    const z = .45 + Math.random() * .55, len = 10 + 20 * z; // nearer drops are longer, faster, brighter
+    return { x: Math.random() * (W + H * .25) - H * .25, y: first ? Math.random() * H : -len - Math.random() * 40, z, len, v: 420 + 520 * z, a: .1 + .26 * z };
+  }
+  function fit() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineCap = 'round';
+    drops = Array.from({ length: Math.round(Math.min(180, Math.max(60, W * H / 9000))) }, () => drop(true));
+  }
+  function fall(t) {
+    raf = requestAnimationFrame(fall);
+    const dt = Math.min((t - last) / 1000, .05); last = t;
+    ctx.clearRect(0, 0, W, H);
+    for (const d of drops) {
+      d.y += d.v * dt; d.x += d.v * dt * WIND;
+      if (d.y - d.len > H) Object.assign(d, drop(false));
+      ctx.strokeStyle = 'rgba(232,245,255,' + d.a + ')';
+      ctx.lineWidth = .6 + d.z * .7;
+      ctx.beginPath();
+      ctx.moveTo(d.x - d.len * WIND, d.y - d.len);
+      ctx.lineTo(d.x, d.y);
+      ctx.stroke();
+    }
+  }
+  function setRain(on) {
+    on = on && !calm.matches;
+    if (on === raining) return;
+    raining = on;
+    canvas.style.opacity = on ? 1 : 0;
+    if (on) { fit(); last = performance.now(); raf = requestAnimationFrame(fall); }
+    else { cancelAnimationFrame(raf); setTimeout(() => { if (!raining) ctx.clearRect(0, 0, W, H); }, 900); }
+  }
+  addEventListener('resize', () => { if (raining) fit(); });
+  calm.addEventListener('change', render);
+
   function render() {
     const now = new Date(), period = periodAt(now);
     const fresh = st.t && Date.now() - st.t < FRESH && typeof st.code === 'number';
@@ -252,6 +291,7 @@ body::after{
 
     root.dataset.period = period;
     root.dataset.weather = kind;
+    setRain(kind === 'rain');
     themeMeta.content = THEME[period];
     $('greeting').textContent = greet(now.getHours());
     $('date').textContent = fmtDate.format(now);
