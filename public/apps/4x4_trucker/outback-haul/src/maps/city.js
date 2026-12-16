@@ -5,6 +5,8 @@ import {
 import { makeRng, lerp } from '../util/math.js';
 import { GridLaneGuide } from '../engine/laneGuide.js';
 import { addDirectionSignpost } from './builders/directionSigns.js';
+import { addMapGateways } from './builders/gateways.js';
+import { gatewaysFor, outward, ROAD_END } from './world.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
 import { spatiallyTileInstancedMesh, DEFAULT_SCENERY_TILE_SIZE } from './builders/spatialTiles.js';
 
@@ -28,6 +30,47 @@ const blockCentre = (i) => (i + 0.5) * PITCH;
 const roadDist = (c) => Math.abs(c - Math.round(c / PITCH) * PITCH);
 const onRoad = (c) => roadDist(c) < HALF;
 const blockIndex = (c) => Math.floor(c / PITCH);
+
+const BOUND = 480;
+
+// Gateway roads (see world.js) are the city's own streets carried straight on through the turf margin to the border, in the
+// same 12 m asphalt, so a gateway must sit on a street line. They are cut out of the margin turf, drawn as road, and kept
+// free of the edge trees.
+const GATE_STRIPS = gatewaysFor('city').map((gate) => {
+  if (roadDist(gate.along) > 0.01 || Math.abs(gate.along) > 5 * PITCH) {
+    throw new Error(`city gateway (${gate.side}, ${gate.along}) does not sit on a street`);
+  }
+  const a = gate.along;
+  switch (gate.side) {
+    case 'north': return { gate, vertical: true, x0: a - HALF, z0: CORE, x1: a + HALF, z1: ROAD_END };
+    case 'south': return { gate, vertical: true, x0: a - HALF, z0: -ROAD_END, x1: a + HALF, z1: -CORE };
+    case 'east': return { gate, vertical: false, x0: CORE, z0: a - HALF, x1: ROAD_END, z1: a + HALF };
+    case 'west': return { gate, vertical: false, x0: -ROAD_END, z0: a - HALF, x1: -CORE, z1: a + HALF };
+    default: throw new Error(`unknown side ${gate.side}`);
+  }
+});
+/** Is (x,z) on a gateway road (grown by `margin` metres across it)? */
+const onGateRoad = (x, z, margin = 0) => GATE_STRIPS.some((s) => x >= s.x0 - margin && x <= s.x1 + margin && z >= s.z0 - margin && z <= s.z1 + margin);
+
+/** Cut the gateway roads out of a margin rectangle [x0,z0,x1,z1] (each road spans the margin's full thickness). */
+function cutGateways(rect) {
+  let pieces = [rect];
+  for (const s of GATE_STRIPS) {
+    pieces = pieces.flatMap(([x0, z0, x1, z1]) => {
+      if (s.x1 <= x0 || s.x0 >= x1 || s.z1 <= z0 || s.z0 >= z1) return [[x0, z0, x1, z1]];
+      const out = [];
+      if (s.vertical) { // the road crosses a margin that runs along x: keep what is left and right of it
+        if (s.x0 > x0) out.push([x0, z0, s.x0, z1]);
+        if (s.x1 < x1) out.push([s.x1, z0, x1, z1]);
+      } else {
+        if (s.z0 > z0) out.push([x0, z0, x1, s.z0]);
+        if (s.z1 < z1) out.push([x0, s.z1, x1, z1]);
+      }
+      return out;
+    });
+  }
+  return pieces;
+}
 
 const PLAZAS = [
   { name: 'Central Station', kind: 'station', bx: 0, bz: 0 },
@@ -132,10 +175,12 @@ function getLayout() {
   }
 
   // tree line around the edge of the map
+  // (every random number is still drawn, so the other trees keep their places; only those on a gateway road are dropped)
+  const addEdgeTree = (tree) => { if (!onGateRoad(tree.x, tree.z, 5)) trees.push(tree); };
   for (let t = -480; t <= 480; t += 20) {
     for (const edge of [-462, 462]) {
-      trees.push({ x: t + (rng() - 0.5) * 6, z: edge + (rng() - 0.5) * 8, s: 1 + rng() * 0.6, kind: 'edge' });
-      if (Math.abs(t) < 430) trees.push({ x: edge + (rng() - 0.5) * 8, z: t + (rng() - 0.5) * 6, s: 1 + rng() * 0.6, kind: 'edge' });
+      addEdgeTree({ x: t + (rng() - 0.5) * 6, z: edge + (rng() - 0.5) * 8, s: 1 + rng() * 0.6, kind: 'edge' });
+      if (Math.abs(t) < 430) addEdgeTree({ x: edge + (rng() - 0.5) * 8, z: t + (rng() - 0.5) * 6, s: 1 + rng() * 0.6, kind: 'edge' });
     }
   }
 
@@ -167,14 +212,14 @@ const blockAt = (x, z) => {
 
 /** 0 asphalt, 1 pavement/plaza, 2 grass */
 function surfaceAt(x, z) {
-  if (Math.abs(x) > CORE || Math.abs(z) > CORE) return 2;
+  if (Math.abs(x) > CORE || Math.abs(z) > CORE) return onGateRoad(x, z) ? 0 : 2;
   if (onRoad(x) || onRoad(z)) return 0;
   const b = blockAt(x, z);
   return !b || b.kind === 'park' ? 2 : 1;
 }
 
 function minimapColor(x, z) {
-  if (Math.abs(x) > CORE || Math.abs(z) > CORE) return [92, 128, 78];
+  if (Math.abs(x) > CORE || Math.abs(z) > CORE) return onGateRoad(x, z) ? [78, 80, 88] : [92, 128, 78];
   if (onRoad(x) || onRoad(z)) return [78, 80, 88];
   const b = blockAt(x, z);
   if (!b) return [92, 128, 78];
@@ -341,7 +386,7 @@ export default {
   name: 'Metro City',
   tagline: 'Tarmac grid, towers and a night skyline.',
   size: SIZE,
-  bound: 480,
+  bound: BOUND,
   physicsDivisions: 8, // perfectly flat
   spawn: { x: 0, z: -30, h: 0, name: 'the Crossing' },
   locations: LOCATIONS,
@@ -364,9 +409,19 @@ export default {
   heightAt: () => 0,
   surfaceAt,
   minimapColor,
-  laneGuide: new GridLaneGuide({ pitch: PITCH, laneOffset: 3, roadWidth: ROAD, min: -5, max: 5 }),
+  laneGuide: new GridLaneGuide({
+    pitch: PITCH, laneOffset: 3, roadWidth: ROAD, min: -5, max: 5,
+    // gateway streets run on to the border (and into the next map), so lane assist and cruise treat them as open road
+    exits: GATE_STRIPS.map(({ gate }) => {
+      const out = outward(gate.side);
+      return { alongX: out.x !== 0, at: gate.along, dir: out.x + out.z, reach: ROAD_END };
+    }),
+  }),
 
   build({ group, colliders, low }) {
+    // Overhead gantries across the border roads (no random numbers are drawn here).
+    addMapGateways(group, colliders, () => 0, { mapId: 'city', bound: BOUND, roadHalfWidth: HALF, accent: '#d8e1e6' });
+
     // Southbound road sign before the Green Valley connection.
     addDirectionSignpost(group, () => 0, {
       x: 9, z: -438,
@@ -441,9 +496,11 @@ export default {
         else walk.flat(x0, z0, x1, z1, 0, uvWorld(8), b.kind === 'plaza' ? [1.12, 1.08, 0.98] : [1, 1, 1]);
       }
     }
-    for (const [x0, z0, x1, z1] of [[-500, CORE, 500, 500], [-500, -500, 500, -CORE], [-500, -CORE, -CORE, CORE], [CORE, -CORE, 500, CORE]]) {
-      turf.flat(x0, z0, x1, z1, 0, uvWorld(10));
+    for (const margin of [[-500, CORE, 500, 500], [-500, -500, 500, -CORE], [-500, -CORE, -CORE, CORE], [CORE, -CORE, 500, CORE]]) {
+      for (const [x0, z0, x1, z1] of cutGateways(margin)) turf.flat(x0, z0, x1, z1, 0, uvWorld(10));
     }
+    // gateway roads: the street carried on through the margin to the border
+    for (const { vertical, x0, z0, x1, z1 } of GATE_STRIPS) roads.flat(x0, z0, x1, z1, 0, vertical ? uvRoadNS(x0) : uvRoadEW(z0));
 
     const addGround = (batch, material) => {
       const m = new Mesh(batch.geometry(), material);

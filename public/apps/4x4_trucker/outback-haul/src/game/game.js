@@ -16,7 +16,8 @@ import { VEHICLES, createStreetVehicleDef } from '../vehicles/vehicleDefs.js';
 import { createVehicleVisual, tryLoadGlb } from '../vehicles/vehicleModels.js';
 import { createCockpit } from '../vehicles/cockpit.js?v=emblem-d1-20261213';
 import { MAPS, getMap } from '../maps/index.js';
-import { MAP_LINKS, edgeCrossed, arrivalPoint, drivableArrival } from '../maps/edges.js';
+import { MAP_LINKS, edgeCrossed, arrivalPoint, drivableArrival, gateStart } from '../maps/edges.js';
+import { gatewaysFor } from '../maps/world.js';
 import { loadSave, persist, mapProgress } from './save.js';
 import { Hud } from './hud.js';
 import { Input } from './input.js';
@@ -333,8 +334,19 @@ export function createGame() {
     if (!next) return;
     const arrival = drivableArrival(next, arrivalPoint(side, next.bound, state.x, state.z), side);
     arrival.h = state.h;
+    // Keep rolling: the car arrives at the speed it left at, with cruise control and lane assist as they were.
+    arrival.carry = { v: state.v, cruise: assist.cruiseOn ? assist.setSpeed : 0, lka: assist.lkaOn, from: map.name };
     hud.toast('Driving into ' + next.name + '…');
     loadMap(next, null, arrival);
+  }
+
+  /** Restore what a border crossing carries over (called once the new map's vehicle has been spawned). */
+  function applyCarry(arrival) {
+    const { v, cruise, lka } = arrival.carry;
+    vehiclePhysics.chassis.velocity.set(Math.sin(arrival.h) * v, 0, Math.cos(arrival.h) * v);
+    state.v = v;
+    if (cruise) assist.toggleCruise(cruise);
+    if (lka) assist.toggleLane(map.laneGuide || null);
   }
 
   function loadMap(next, routeId = null, arrival = null) {
@@ -378,6 +390,7 @@ export function createGame() {
       if (!save.owned[vehicleIndex]) vehicleIndex = save.owned.findIndex(Boolean);
       selectVehicle(vehicleIndex);
       hud.setLowRange(false);
+      if (arrival?.carry) applyCarry(arrival);
       // ?traffic=N / ?peds=N override the counts (0 = none); low quality uses fewer by default
       const scale = LOW_QUALITY ? 0.6 : 1;
       const amount = (name, base) => (params.has(name) ? Math.max(0, parseInt(params.get(name), 10) || 0) : Math.round((base ?? 0) * scale));
@@ -401,10 +414,22 @@ export function createGame() {
       }
       dynamics = [traffic, peds, standing].filter(Boolean);
       footDynamics = [traffic, peds].filter(Boolean);
-      hud.toast('Free roam. Stop and press E to exit; press E beside your vehicle to enter.');
+      hud.toast(arrival?.carry
+        ? 'Welcome to ' + map.name + ' · you drove in from ' + arrival.carry.from
+        : 'Free roam. Stop and press E to exit; press E beside your vehicle to enter.');
       $('loading').style.display = 'none';
       loading = false;
     }));
+  }
+
+  // Pressing against a map edge that has no gateway: say so (at most every 6 s) instead of just stopping dead.
+  let lastBoundaryNotice = 0;
+  function boundaryNotice() {
+    if (Math.max(Math.abs(state.x), Math.abs(state.z)) < map.bound - 1.5 || Math.abs(state.v) < 1) return;
+    const now = performance.now();
+    if (now - lastBoundaryNotice < 6000) return;
+    lastBoundaryNotice = now;
+    hud.toast('End of the map. Follow the main roads to a gateway to reach the next map.');
   }
 
   // ---- on-foot / vehicle interaction -------------------------------------------------------
@@ -621,6 +646,7 @@ export function createGame() {
       vehiclePhysics.step(def, visual, state, drive, surface, dt, colliders, map, dynamics);
       const crossed = edgeCrossed(map.id, map.bound, state.x, state.z);
       if (crossed && !loading) travelTo(crossed);
+      else if (!crossed) boundaryNotice();
       if (state.hit > 2 || state.land > 3) {
         const force = Math.max(state.hit, state.land);
         audio.thud(force);
@@ -727,8 +753,13 @@ export function createGame() {
 
   // ---- boot -------------------------------------------------------------------------------
   const direct = params.has('bench') ? 'outback' : params.get('map');
-  if (direct && MAPS.some((m) => m.id === direct)) loadMap(getMap(direct));
-  else mapSelect.show(null);
+  if (direct && MAPS.some((m) => m.id === direct)) {
+    const first = getMap(direct);
+    // ?gate=<next map id> (or a side) starts 120 m inside that border on the gateway road, heading out: a quick way to
+    // test a crossing, e.g. index.html?map=outback&gate=farmland
+    const gate = gatewaysFor(first.id).find((g) => g.to === params.get('gate') || g.side === params.get('gate'));
+    loadMap(first, null, gate ? gateStart(first, gate) : null);
+  } else mapSelect.show(null);
 
   if (params.has('debug')) window.__game = {
     update, colliders, get traffic() { return traffic; }, get peds() { return peds; }, standing, state, character, get gameMode() { return gameMode; },

@@ -1,5 +1,6 @@
 import { $ } from '../util/dom.js';
 import { MAPS } from '../maps/index.js';
+import { gatewaysFor } from '../maps/world.js';
 import { renderMapImage } from './minimap.js';
 import { mapProgress } from './save.js';
 
@@ -45,6 +46,13 @@ export class MapSelect {
       const meta = document.createElement('div'); meta.className = 'meta';
       meta.textContent = 'Level ' + p.level + (p.earned ? ' · ' + p.earned + ' cr earned here' : ' · not played yet');
       card.append(preview, title, tag, meta);
+      const gates = gatewaysFor(map.id);
+      if (gates.length) { // which maps the roads out of this one lead to (free roam across the whole world)
+        const roads = document.createElement('div');
+        roads.className = 'meta roads';
+        roads.textContent = '\u{1F6E3} Roads lead to ' + gates.map((g) => MAPS.find((m) => m.id === g.to)?.name || g.to).join(' \u00B7 ');
+        card.append(roads);
+      }
       const pick = (routeId = null) => { this.hide(); this.onPick(map, routeId); };
       card.onclick = () => pick();
       card.onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === card) { e.preventDefault(); pick(); } };

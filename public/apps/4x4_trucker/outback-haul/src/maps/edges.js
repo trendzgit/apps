@@ -1,13 +1,12 @@
 // Map-to-map connections. Driving off one side of a map carries the car onto the matching side of the next.
 // Only the car transitions; on foot the boundary still stops you.
 //
-// Sides: east = +x, west = -x, north = +z, south = -z. Every link must be reciprocal (tests check this):
+// The link table itself lives in world.js (the world graph); this file turns it into crossings and arrival points.
+// Sides: east = +x, west = -x, north = +z, south = -z. Every link is reciprocal by construction (world.js checks):
 // if Green Valley's east side leads to Outback, Outback's west side leads back to Green Valley.
-export const MAP_LINKS = {
-  farmland: { east: 'outback', north: 'city' },
-  outback: { west: 'farmland' },
-  city: { south: 'farmland' },
-};
+import { MAP_LINKS, outward } from './world.js';
+
+export { MAP_LINKS };
 
 export const EDGE_MARGIN = 6;     // metres inside the boundary at which the crossing triggers (the wall is at bound)
 export const ARRIVAL_INSET = 10;  // metres inside the new map where the car appears
@@ -64,4 +63,28 @@ export function drivableArrival(map, arrival, side) {
     if (isDrivable(map, p.x, p.z)) return { ...arrival, ...p };
   }
   return arrival;
+}
+
+/**
+ * Where a gateway road lies `depth` metres inside the border, facing out through the gate: { x, z, h }.
+ * Maps with winding roads (lane-guide routes) are read off the road itself, since the roads bend a little further in;
+ * the City's gateway is its own street, so it is simply the gateway's `along`. Used by the `?gate=` test start and the tests.
+ */
+export function gateStart(map, gate, depth = 120) {
+  const out = outward(gate.side);
+  const alongX = out.z !== 0; // a north/south gateway: the road runs along z, and `along` is an x position
+  const line = (out.x + out.z) * (map.bound - depth);
+  const hits = [];
+  for (const { pts } of map.laneGuide?.routes || []) {
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const a0 = alongX ? a.z : a.x, b0 = alongX ? b.z : b.x;
+      if (a0 === b0 || (a0 - line) * (b0 - line) > 0) continue;
+      const t = (line - a0) / (b0 - a0);
+      hits.push(alongX ? a.x + (b.x - a.x) * t : a.z + (b.z - a.z) * t);
+    }
+  }
+  const along = hits.length ? hits.reduce((best, v) => (Math.abs(v - gate.along) < Math.abs(best - gate.along) ? v : best)) : gate.along;
+  const h = Math.atan2(out.x, out.z);
+  return alongX ? { x: along, z: line, h } : { x: line, z: along, h };
 }

@@ -308,3 +308,7 @@ For the native static Pages deployment, publish the complete `4x4_trucker/` fold
 ## Phase 5 — Driving hero effects
 
 Phase 5 adds wheel-positioned dust on loose surfaces, outward/backward water spray at submerged wheels, and expanding surface ripples rendered in one instanced batch. It does not change vehicle physics, water levels, route geometry or map layouts. Water splash/ripple effects are disabled in low-quality mode. See `../PHASE5_CHANGELOG.md` for validation details and known browser-test limits.
+
+## Connected world (free roam)
+
+Every map joins the others by gateway roads: Green Valley - Outback - Metro City - Green Valley. `src/maps/world.js` is the single table that defines the links; crossings, roads, gantries and map-card chips derive from it. See `UPGRADE_PHASE_1_CONNECTED_WORLD.md` (test with `?map=outback&gate=farmland`).

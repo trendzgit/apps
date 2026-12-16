@@ -1,6 +1,6 @@
 import {
   Mesh, MeshStandardMaterial, MeshLambertMaterial, InstancedMesh, BoxGeometry, CylinderGeometry,
-  IcosahedronGeometry, DodecahedronGeometry,
+  IcosahedronGeometry, DodecahedronGeometry, CatmullRomCurve3, Vector3,
 } from 'three';
 import { clamp, smoothstep, makeRng } from '../util/math.js';
 import { createTerrainGeometry, createGroundTexture } from './builders/terrain.js';
@@ -10,6 +10,8 @@ import { createAnimalHerd } from './builders/animals.js';
 import { PolylineRoadGuide } from '../engine/laneGuide.js';
 import { createRiverWildlife } from './builders/riverWildlife.js';
 import { addDirectionSignpost } from './builders/directionSigns.js';
+import { addMapGateways } from './builders/gateways.js';
+import { gatewaysFor, gateFlatten, ROAD_END } from './world.js';
 import {
   RIVER_RIDGE_ROUTE, FORD_Z, RIVER_Z_MIN, RIVER_Z_MAX, RIVER_HALF_WIDTH,
   buildRiverRidge, riverRidgeHeight, riverRidgeMinimapColor,
@@ -32,6 +34,43 @@ const FARMS = [
 // road links (indices into FARMS). Each gets a gentle S-bend.
 const ROADS = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 3], [2, 4]];
 const ROAD_HALF_WIDTH = 3.4;
+const BOUND = 480;
+
+// Gateway roads (see world.js): straight to the map border at the shared coordinate so the road lines up with the one on the
+// other side, easing across country to Maple Farm. They join the valley's road network: painted into the terrain, followed by
+// lane assist, drawn on the minimap, and kept clear of scenery. A gateway with no route here throws at start-up.
+const GATE_ROUTES = {
+  // leaves Maple Farm south of the silo and barn (the farmyard sits right on the direct line), then runs straight out
+  east: (a) => [[0, 0], [20, -10], [44, -16], [90, -12], [170, a - 2], [260, a + 8], [360, a], [420, a], [ROAD_END, a]],
+  // straight up between the farmhouse and the barn
+  north: (a) => [[0, 0], [0, 40], [a - 8, 140], [a + 8, 250], [a, 360], [a, 420], [a, ROAD_END]],
+};
+const GATE_SAMPLES = gatewaysFor('farmland').map((gate) => {
+  const make = GATE_ROUTES[gate.side];
+  if (!make) throw new Error(`farmland has no road for its ${gate.side} gateway (to ${gate.to})`);
+  const points = make(gate.along).map(([x, z]) => new Vector3(x, 0, z));
+  return new CatmullRomCurve3(points, false, 'centripetal').getPoints(points.length * 22).map((p) => ({ x: p.x, z: p.z }));
+});
+// segments with a padded bounding box per route, so far-away terrain vertices skip a route with one comparison
+const GATE_BOXES = GATE_SAMPLES.map((pts) => {
+  const pad = ROAD_HALF_WIDTH + 40;
+  const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z);
+  return { pts, x0: Math.min(...xs) - pad, x1: Math.max(...xs) + pad, z0: Math.min(...zs) - pad, z1: Math.max(...zs) + pad };
+});
+
+/** Distance from (x,z) to the nearest gateway road centreline. */
+function gateRoadDistance(x, z) {
+  let best = 1e9;
+  for (const { pts, x0, x1, z0, z1 } of GATE_BOXES) {
+    if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i], b = pts[i + 1], dx = b.x - a.x, dz = b.z - a.z;
+      const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1));
+      best = Math.min(best, Math.hypot(x - a.x - dx * t, z - a.z - dz * t));
+    }
+  }
+  return best;
+}
 
 const farmBlend = (x, z) => {
   let t = 1;
@@ -51,7 +90,7 @@ function roadDistance(x, z) {
     const pz = a.z + dz * t + (dx / len) * bend;
     best = Math.min(best, Math.hypot(x - px, z - pz));
   }
-  return best;
+  return Math.min(best, gateRoadDistance(x, z));
 }
 
 /** The same wiggly centrelines roadDistance() measures, sampled into polylines for lane keeping. */
@@ -63,7 +102,7 @@ const LANE_GUIDE = new PolylineRoadGuide(ROADS.map(([ai, bi], i) => {
     pts.push({ x: a.x + dx * t + (-dz / len) * bend, z: a.z + dz * t + (dx / len) * bend });
   }
   return pts;
-}), { halfWidth: ROAD_HALF_WIDTH });
+}).concat(GATE_SAMPLES), { halfWidth: ROAD_HALF_WIDTH, openEdge: ROAD_END - 1 }); // gateway roads run on into the next map
 
 const hash = (a, b) => {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
@@ -76,9 +115,12 @@ const fieldAt = (x, z) => {
   return h < 0.3 ? 0 : h < 0.55 ? 1 : h < 0.72 ? 2 : 3;
 };
 
+/** 0 at a gateway, 1 further in: level ground at the border on both sides, so the road does not jump when you cross. */
+const gateBlend = gateFlatten('farmland', BOUND);
+
 const baseHeightAt = (x, z) =>
   (5 * Math.sin(x * 0.008) * Math.cos(z * 0.009) + 2.5 * Math.sin(x * 0.021 + z * 0.017) + 1.2 * Math.sin(z * 0.05) * Math.sin(x * 0.043)) *
-  farmBlend(x, z);
+  farmBlend(x, z) * gateBlend(x, z);
 
 // Green Valley's optional River & Ridge area adds a shallow cut channel and a local ridgeline.
 const heightAt = (x, z) => riverRidgeHeight(baseHeightAt, x, z);
@@ -128,7 +170,7 @@ export default {
   tagline: 'Patchwork fields, gravel lanes and five farms.',
   routes: [RIVER_RIDGE_ROUTE],
   size: SIZE,
-  bound: 480,
+  bound: BOUND,
   physicsDivisions: 240,
   spawn: { x: 0, z: -14, h: 0, name: 'Maple Farm' },
   locations: FARMS,
@@ -153,6 +195,9 @@ export default {
   laneGuide: LANE_GUIDE,
 
   build({ group, colliders, low, physics }) {
+    // Overhead gantries across the border roads (no random numbers are drawn here).
+    addMapGateways(group, colliders, heightAt, { mapId: 'farmland', bound: BOUND, roadHalfWidth: ROAD_HALF_WIDTH + 1.5, accent: '#d8c98b' });
+
     // The central fingerpost ties the three explorable destinations together.
     addDirectionSignpost(group, heightAt, {
       x: -4, z: 25,

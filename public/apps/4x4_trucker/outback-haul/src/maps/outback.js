@@ -10,6 +10,8 @@ import { addInstancedNatureSet } from './builders/natureAssets.js';
 import { addInstancedLibrarySet } from './builders/libraryAssets.js';
 import { PolylineRoadGuide } from '../engine/laneGuide.js';
 import { addDirectionSignpost } from './builders/directionSigns.js';
+import { addMapGateways } from './builders/gateways.js';
+import { gatewaysFor, gateFlatten, ROAD_END } from './world.js';
 
 /** MAP 1 - the original Outback Haul world: red desert, five outback towns. */
 
@@ -29,6 +31,22 @@ const TOWNS = [
   { name: 'Wilga Well', x: -300, z: -220 },
 ];
 
+const BOUND = 480;
+
+// Gateway roads (see world.js): each runs dead straight to the map border at the shared coordinate, so it lines up with
+// the road on the other side, then eases across country to a hub. They are ordinary routes appended to ROAD_PATHS, so the
+// ribbons, lane assist, minimap lines, surfaces and scenery clearance treat them like every other road here.
+// A gateway with no route listed here throws at start-up rather than leaving a border with no road to it.
+const GATE_ROUTES = {
+  west: (a) => [[-ROAD_END, a], [-420, a], [-330, a * 0.6 + 14], [-210, a * 0.3 - 10], [-100, 6], [0, 0]], // into Dusty Creek
+  south: (a) => [[a, -ROAD_END], [a, -420], [a + 12, -320], [a - 10, -210], [a + 6, -110], [0, -44]],      // joins the main road below the spawn
+};
+const gateRoute = (gate) => {
+  const make = GATE_ROUTES[gate.side];
+  if (!make) throw new Error(`outback has no road for its ${gate.side} gateway (to ${gate.to})`);
+  return make(gate.along);
+};
+
 // Scenic red-dirt routes. The first route runs directly ahead of the starting vehicle.
 // Each route is smoothed into a Catmull-Rom spline so it reads as a continuous country road.
 const ROAD_PATHS = [
@@ -38,6 +56,7 @@ const ROAD_PATHS = [
   [[0, 0], [-42, -36], [-104, -82], [-188, -148], [-300, -220]],
   [[260, 180], [244, 102], [224, 22], [196, -72], [172, -172], [150, -280]],
   [[-240, 260], [-184, 172], [-148, 72], [-186, -34], [-242, -136], [-300, -220]],
+  ...gatewaysFor('outback').map(gateRoute),
 ];
 
 const ROAD_SAMPLES = ROAD_PATHS.map((points) => {
@@ -64,7 +83,7 @@ for (const segment of ROAD_SEGMENTS) {
 }
 
 /** Road guidance for lane keeping and the cruise curve limiter (see engine/laneGuide.js). */
-const LANE_GUIDE = new PolylineRoadGuide(ROAD_SAMPLES, { halfWidth: ROAD_HALF_WIDTH });
+const LANE_GUIDE = new PolylineRoadGuide(ROAD_SAMPLES, { halfWidth: ROAD_HALF_WIDTH, openEdge: ROAD_END - 1 }); // gateway roads run on into the next map
 
 /** Distance from the nearest point on the Outback road network. */
 function roadDistance(x, z) {
@@ -89,12 +108,15 @@ const townBlend = (x, z) => {
   return t;
 };
 
+/** 0 at a gateway, 1 further in: level ground at the border on both sides, so the road does not jump when you cross. */
+const gateBlend = gateFlatten('outback', BOUND);
+
 const heightAt = (x, z) =>
   (10 * Math.sin(x * 0.008) * Math.cos(z * 0.009) +
     4.2 * Math.sin(x * 0.021 + z * 0.017) +
     1.2 * Math.sin(z * 0.046) * Math.sin(x * 0.037) +
     2.8 * Math.sin((x + z) * 0.0045)) *
-  townBlend(x, z);
+  townBlend(x, z) * gateBlend(x, z);
 
 /** 0 packed dirt, 1 sand, 2 mud */
 const surfaceAt = (x, z) => {
@@ -253,7 +275,7 @@ export default {
     duskHorizon: [0.93, 0.57, 0.36],
   },
   size: SIZE,
-  bound: 480,
+  bound: BOUND,
   physicsDivisions: 200,
   spawn: { x: 0, z: -12, h: 0, name: 'Dusty Creek' },
   locations: TOWNS,
@@ -269,6 +291,9 @@ export default {
   laneGuide: LANE_GUIDE,
 
   build({ group, colliders, low }) {
+    // Overhead gantries across the border roads (no random numbers are drawn here).
+    addMapGateways(group, colliders, heightAt, { mapId: 'outback', bound: BOUND, roadHalfWidth: ROAD_HALF_WIDTH + ROAD_SHOULDER, accent: '#d8a36b' });
+
     // Local wayfinding at Dusty Creek: the other regions are reached through Green Valley.
     addDirectionSignpost(group, heightAt, {
       x: -10, z: 35,

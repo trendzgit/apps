@@ -56,6 +56,7 @@ body.cp #assist{bottom:auto;top:calc(52px + env(safe-area-inset-top))}
 .card h2{margin:8px 0 2px;font-size:18px;color:var(--ochre)}
 .card .tag{opacity:.9;font-size:13px;margin-bottom:4px}
 .card .meta{opacity:.7;font-size:12px}
+.card .roads{opacity:.85;margin-top:3px}
 .card.current{border-color:rgba(224,160,48,.55)}
 .route-pick{display:block;width:100%;margin-top:10px;padding:10px 12px;border:1px solid rgba(224,160,48,.65);border-radius:10px;
   background:linear-gradient(135deg,rgba(89,132,111,.88),rgba(52,91,91,.92));color:#fff;font:inherit;font-weight:700;font-size:13px;line-height:1.2;cursor:pointer;

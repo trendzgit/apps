@@ -22,10 +22,13 @@ export class PolylineRoadGuide {
    * @param routes     array of arrays of {x, z}
    * @param halfWidth  half road width (m)
    * @param laneShift  metres to shift the aim line to the left of the centre (negative: right), default centre
+   * @param openEdge   a route that ends at or beyond this |x| or |z| runs on into the next map (a gateway road), so the
+   *                   guide does not treat its end as a dead end and cruise control does not slow for it
    */
-  constructor(routes, { halfWidth = 4, laneShift = 0 } = {}) {
+  constructor(routes, { halfWidth = 4, laneShift = 0, openEdge = Infinity } = {}) {
     this.halfWidth = halfWidth;
     this.laneShift = laneShift;
+    this.openEdge = openEdge;
     this.routes = routes.map((pts) => {
       const cum = [0];
       for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
@@ -113,7 +116,11 @@ export class PolylineRoadGuide {
       if (ns < 0 || ns > route.length) {
         const here = this._at(r, Math.max(0, Math.min(route.length, ns)), dir);
         const next = this._continuation(here.x, here.z, here.tx, here.tz, r);
-        if (!next) { endsIn = Math.min(endsIn, travelled); break; }
+        if (!next) {
+          const open = Math.max(Math.abs(here.x), Math.abs(here.z)) >= this.openEdge;
+          if (!open) endsIn = Math.min(endsIn, travelled);
+          break;
+        }
         r = next.r; dir = next.dir; ns = next.s;
       }
       s = ns;
@@ -138,8 +145,13 @@ export class PolylineRoadGuide {
  * junctions; the driver steers to turn, and the guide picks the new street up once the vehicle lines up with it.
  */
 export class GridLaneGuide {
-  constructor({ pitch, laneOffset = 3, roadWidth = 12, min = -5, max = 5 }) {
-    Object.assign(this, { pitch, laneOffset, halfWidth: roadWidth / 2, min, max });
+  /**
+   * @param exits  streets that carry on past the grid (gateway roads): [{ alongX, at, dir, reach }] where `alongX` says the
+   *               street runs along x, `at` is its centre line, `dir` is +1/-1 for the way out, and `reach` is how far
+   *               (|coordinate|, m) it runs. Without an exit, a street ends where the grid does and cruise slows for it.
+   */
+  constructor({ pitch, laneOffset = 3, roadWidth = 12, min = -5, max = 5, exits = [] }) {
+    Object.assign(this, { pitch, laneOffset, halfWidth: roadWidth / 2, min, max, exits });
   }
 
   probe(x, z, h, lookahead = 20) {
@@ -158,9 +170,11 @@ export class GridLaneGuide {
     const lane = k * this.pitch + shift;
     const lanePoint = (s) => ({ x: along ? s : lane, z: along ? lane : s });
     const here = along ? x : z, sign = dx + dz;
-    const extent = this.max * this.pitch + this.halfWidth;
-    const endsIn = sign > 0 ? extent - here : here + extent;
-    const target = lanePoint(here + sign * Math.min(lookahead, Math.max(2, endsIn)));
+    const exit = this.exits.find((e) => e.alongX === along && e.at === k * this.pitch && e.dir === sign);
+    const extent = exit ? exit.reach : this.max * this.pitch + this.halfWidth;
+    // a street that leaves the grid through a gateway runs on into the next map, so it never "ends"
+    const endsIn = exit ? Infinity : sign > 0 ? extent - here : here + extent;
+    const target = lanePoint(here + sign * Math.min(lookahead, Math.max(2, exit ? Infinity : endsIn)));
     const leftX = Math.cos(h), leftZ = -Math.sin(h);
     const p = lanePoint(here);
     return {

@@ -8,6 +8,7 @@ function context2d(w, h) {
     fillStyle: '', strokeStyle: '', lineWidth: 1, lineCap: 'butt', imageSmoothingEnabled: true,
     createRadialGradient: () => ({ addColorStop: noop }),
     createLinearGradient: () => ({ addColorStop: noop }),
+    measureText: (text) => ({ width: String(text).length * 8 }), // signpost boards size their font from this
     createImageData: (cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4), width: cw, height: ch }),
     getImageData: (x, y, cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4), width: cw, height: ch }),
   };
